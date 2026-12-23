@@ -13,7 +13,10 @@ import {
   IncidenciaGarantiaEntity,
   IncidenciaTarjetaEntity,
 } from './entities';
+import { claveProvisional } from '../common/clave-provisional';
+import { enDesarrollo } from '../common/entorno';
 import { hoy, sumarDias } from '../common/fechas';
+import { nuevoId } from '../common/nuevo-id';
 import { TABLEROS_EJEMPLO } from './tableros-ejemplo';
 
 @Injectable()
@@ -42,15 +45,22 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
-    await this.seedUsuarios();
-    await this.seedEtiquetas();
-    await this.seedTableros();
+    if (enDesarrollo()) {
+      await this.seedUsuarios();
+      await this.seedEtiquetas();
+      await this.seedTableros();
+    }
     await this.actualizarDatos();
     await this.prepararUsuarioDemo();
-    await this.seedArchivadas();
-    await this.seedGarantias();
-    await this.seedRegistroGarantias();
-    await this.seedIncidenciasGarantias();
+    if (enDesarrollo()) {
+      await this.seedArchivadas();
+      await this.seedGarantias();
+      await this.seedRegistroGarantias();
+      await this.seedIncidenciasGarantias();
+    } else {
+      await this.anularContrasenasPublicas();
+      await this.prepararAdministrador();
+    }
     await this.iniciarSeguimientoTarjetas();
   }
 
@@ -132,7 +142,7 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
    */
   private async prepararUsuarioDemo() {
     const id = 'usr-demo';
-    if (process.env.NODE_ENV !== 'development') {
+    if (!enDesarrollo()) {
       await this.usuarioRepo.update(id, { estado: 'Inactivo' });
       return;
     }
@@ -147,6 +157,69 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       avatarColor: '#5f6368',
       debeCambiarPassword: false,
     });
+  }
+
+  /**
+   * Las contraseñas de ejemplo están en el código: quien la tuviera sin cambiar necesita una
+   * nueva, por correo o de un administrador. No se pueden elegir, así que solo las conserva
+   * quien aún no ha entrado y el usuario demo.
+   */
+  private async anularContrasenasPublicas() {
+    const usuarios = await this.usuarioRepo.findBy([
+      { debeCambiarPassword: true },
+      { id: 'usr-demo' },
+    ]);
+    for (const { id, email, password, versionSesion } of usuarios) {
+      if (
+        !(await bcrypt.compare('123456', password)) &&
+        !(await bcrypt.compare('Demo-12345', password))
+      ) {
+        continue;
+      }
+      await this.usuarioRepo.update(id, {
+        password: await bcrypt.hash(claveProvisional(), 10),
+        versionSesion: versionSesion + 1,
+      });
+      this.logger.warn(`${email} tenía una contraseña de ejemplo: ya no vale`);
+    }
+  }
+
+  /**
+   * Si ningún administrador ha entrado aún con contraseña propia (servidor nuevo), da acceso a la persona indicada en
+   * ADMIN_EMAIL y ADMIN_PASSWORD. Tendrá que cambiar la contraseña al entrar.
+   */
+  private async prepararAdministrador() {
+    const administradores = await this.usuarioRepo.findBy({
+      rol: 'Administrador general',
+      estado: 'Activo',
+    });
+    if (administradores.some((a) => !a.debeCambiarPassword)) return;
+
+    const email = (process.env.ADMIN_EMAIL ?? '').toLowerCase().trim();
+    const clave = process.env.ADMIN_PASSWORD ?? '';
+    if (!email.includes('@') || clave.length < 12) {
+      if (administradores.length) return;
+      throw new Error(
+        'No hay ningún administrador. Indica ADMIN_EMAIL y ADMIN_PASSWORD (12 caracteres como mínimo) y vuelve a arrancar.',
+      );
+    }
+    const existente = await this.usuarioRepo.findOneBy({ email });
+    await this.usuarioRepo.save({
+      ...(existente ?? {
+        id: nuevoId('usr-'),
+        nombre: 'Administrador',
+        email,
+        avatarColor: '#1a73e8',
+        ultimoAcceso: 'Nunca',
+      }),
+      password: await bcrypt.hash(clave, 10),
+      rol: 'Administrador general',
+      seccion: null,
+      estado: 'Activo',
+      debeCambiarPassword: true,
+      versionSesion: (existente?.versionSesion ?? 0) + 1,
+    });
+    this.logger.log(`Administrador inicial preparado: ${email}`);
   }
 
   private async seedEtiquetas() {
@@ -388,7 +461,9 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     }
 
     // 2. Tableros de ejemplo que hasta ahora solo existían en el front
-    for (const { columnas, ...tablero } of TABLEROS_EJEMPLO) {
+    for (const { columnas, ...tablero } of enDesarrollo()
+      ? TABLEROS_EJEMPLO
+      : []) {
       if (await this.tableroRepo.existsBy({ id: tablero.id })) continue;
       await this.tableroRepo.save(tablero);
       for (const [orden, { tarjetas, ...columna }] of columnas.entries()) {

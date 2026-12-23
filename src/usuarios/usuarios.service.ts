@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { UsuarioEntity } from '../database/entities';
+import { claveProvisional } from '../common/clave-provisional';
 import { nuevoId } from '../common/nuevo-id';
 import { RolUsuario, Seccion, Usuario } from '../common/interfaces';
 
@@ -55,9 +56,13 @@ export class UsuariosService {
     });
   }
 
-  async create(
-    usuario: Partial<Usuario>,
-  ): Promise<Omit<Usuario, 'password' | 'tokenRecuperacion' | 'expiracionRecuperacion'>> {
+  /** Sin contraseña recibe una provisional al azar, que solo se devuelve esta vez. */
+  async create(usuario: Partial<Usuario>): Promise<
+    Omit<
+      Usuario,
+      'password' | 'tokenRecuperacion' | 'expiracionRecuperacion'
+    > & { passwordProvisional?: string }
+  > {
     if (usuario.email) {
       const existe = await this.findByEmail(usuario.email);
       if (existe) {
@@ -76,8 +81,13 @@ export class UsuariosService {
       '#16a085',
     ];
 
-    const rawPassword = usuario.password || '123456';
-    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+    const passwordProvisional = usuario.password
+      ? undefined
+      : claveProvisional();
+    const hashedPassword = await bcrypt.hash(
+      usuario.password || passwordProvisional!,
+      10,
+    );
 
     const rol = usuario.rol || 'Usuario de sección';
     const nuevo = this.usuarioRepo.create({
@@ -99,7 +109,7 @@ export class UsuariosService {
     });
 
     const guardado = await this.usuarioRepo.save(nuevo);
-    return this.sanitize(guardado);
+    return { ...this.sanitize(guardado), passwordProvisional };
   }
 
   async update(
@@ -138,6 +148,20 @@ export class UsuariosService {
     await this.usuarioRepo.update(id, datosActualizar);
     const actualizado = await this.findById(id);
     return this.sanitize(actualizado!);
+  }
+
+  /** Para quien ha perdido la suya: cierra sus sesiones y tendrá que cambiarla al entrar. */
+  async renovarPassword(id: string): Promise<{ passwordProvisional: string }> {
+    if (!(await this.findById(id))) {
+      throw new NotFoundException(`Usuario ${id} no encontrado`);
+    }
+    const passwordProvisional = claveProvisional();
+    await this.setPassword(
+      id,
+      await bcrypt.hash(passwordProvisional, 10),
+      true,
+    );
+    return { passwordProvisional };
   }
 
   async setPassword(

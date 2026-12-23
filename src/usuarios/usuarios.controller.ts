@@ -73,6 +73,11 @@ export class UsuariosController {
     return this.usuariosService.update(id, { estado: nuevoEstado });
   }
 
+  @Post(':id/password-provisional')
+  async renovarPassword(@Param('id') id: string) {
+    return this.usuariosService.renovarPassword(id);
+  }
+
   @Delete(':id')
   async delete(@Param('id') id: string) {
     return this.usuariosService.delete(id);

@@ -9,6 +9,10 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Detrás de un proxy, para que el límite de intentos use la IP de cada persona
+  app.set('trust proxy', Number(process.env.TRUST_PROXY) || false);
+  app.enableShutdownHooks();
+
   // Los Excel de garantías pueden tener muchas filas; lo demás ocupa mucho menos
   app.use('/api/garantias', json({ limit: '10mb' }));
   app.useBodyParser('json', { limit: '1mb' });
@@ -23,7 +27,7 @@ async function bootstrap() {
 
   // 2. CORS restringido a orígenes de confianza (evita CSRF y filtración de credenciales)
   const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
+    ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim().replace(/\/+$/, ''))
     : ['http://localhost:4200', 'http://127.0.0.1:4200'];
 
   app.enableCors({
@@ -53,6 +57,6 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
-  console.log(`🚀 Backend NestJS seguro escuchando en http://localhost:${port}/api`);
+  console.log(`🚀 Backend NestJS seguro escuchando en el puerto ${port} (/api)`);
 }
 bootstrap();

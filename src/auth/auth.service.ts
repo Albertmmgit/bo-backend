@@ -107,13 +107,10 @@ export class AuthService {
       );
     }
 
-    // Si el admin no especifica contraseña, se asigna la contraseña por defecto "123456"
-    const rawPassword = registerDto.password || '123456';
-
     const nuevoUsuario = await this.usuariosService.create({
       nombre: registerDto.nombre,
       email: registerDto.email,
-      password: rawPassword,
+      password: registerDto.password,
       rol: registerDto.rol || 'Usuario de sección',
       seccion: registerDto.seccion,
       estado: 'Activo',

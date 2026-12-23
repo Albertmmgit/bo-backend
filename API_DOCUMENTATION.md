@@ -33,7 +33,7 @@ Gestiona el ciclo de vida de usuarios, autenticación mediante JWT, política de
 
 ### Acceso y sesiones
 - La clave de las sesiones es `JWT_SECRET`, en `backend/.env` (32 caracteres o más). Sin ella el servidor no arranca. Al cambiarla, todos tienen que volver a entrar.
-- Las contraseñas tienen 8 caracteres como mínimo. Los usuarios nuevos reciben una provisional.
+- Las contraseñas tienen 8 caracteres como mínimo. Los usuarios nuevos reciben una provisional al azar, que se enseña una sola vez a quien los crea.
 - Con la contraseña provisional (`debeCambiarPassword: true`) solo responden `cambiar-password` y `perfil`; el resto devuelve `403`.
 - Al cambiar una contraseña dejan de valer las sesiones que esa persona tuviera abiertas (`401`).
 - **Usuario demo** para pruebas: `demo@concesionario.com` / `Demo-12345`, administrador general. Se crea al arrancar con `NODE_ENV=development`; con cualquier otro valor se desactiva. Para quitarlo del todo: borrar `prepararUsuarioDemo` (`database-seeder.service.ts`), `entrarComoDemo` y su botón (`pages/login`) y el usuario en Administración.
@@ -400,7 +400,8 @@ El texto no se puede repetir (`409`) ni quedar vacío, y el color debe ser hexad
 
 - `GET /api/usuarios`: Lista todos los usuarios sanitizados (sin hashes de contraseña).
 - `GET /api/usuarios/:id`: Obtener el detalle de un usuario específico.
-- `POST /api/usuarios`: Crear usuario (sin `password` recibe una provisional que tendrá que cambiar al entrar).
+- `POST /api/usuarios`: Crear usuario. Sin `password` la respuesta incluye `passwordProvisional`, que tendrá que cambiar al entrar y no se puede volver a consultar.
+- `POST /api/usuarios/:id/password-provisional`: Contraseña nueva para quien ha perdido la suya. Devuelve `{ passwordProvisional }` y cierra sus sesiones.
 - `PUT /api/usuarios/:id`: Modificar campos del usuario (nombre, rol, sección, contraseña). Siempre debe quedar un administrador general activo (`409`).
 - `PATCH /api/usuarios/:id/toggle-estado`: Alternar rápidamente el estado entre `Activo` e `Inactivo`.
 - `DELETE /api/usuarios/:id`: Eliminar usuario del sistema.
@@ -536,7 +537,24 @@ La API cuenta con una capa de persistencia relacional completa mediante **TypeOR
   - `EtiquetaEntity` (`etiquetas`): Catálogo de etiquetas disponibles.
   - `ExpedienteGarantiaEntity` (`expedientes_garantia`): Registro integral de garantías mecánicas y de chapa/pintura.
 - **Auto-Seeder (`DatabaseSeederService`):**
-  Al arrancar la aplicación (`onApplicationBootstrap`), si las tablas están vacías, se pueblan automáticamente los 5 usuarios demo, tableros de Carrocería y Renting, tarjetas de ejemplo, etiquetas y 10 expedientes de garantía reales. Los cambios de datos que se aplican una sola vez (`actualizarDatos`) se controlan con `PRAGMA user_version`.
+  Al arrancar la aplicación (`onApplicationBootstrap`) con `NODE_ENV=development`, si las tablas están vacías, se pueblan automáticamente los 5 usuarios demo, tableros de Carrocería y Renting, tarjetas de ejemplo, etiquetas y 10 expedientes de garantía reales. Los cambios de datos que se aplican una sola vez (`actualizarDatos`) se controlan con `PRAGMA user_version`.
+
+---
+
+## 🌍 Publicar en internet
+
+El front va en Netlify (`netlify.toml`) y el backend en un servidor con disco permanente, porque la base de datos es un archivo. `backend/render.yaml` lo prepara para Render.
+
+Con `NODE_ENV=production` el servidor no crea datos de ejemplo, desactiva el usuario demo, anula las contraseñas de ejemplo que sigan puestas y, si nadie puede administrar todavía, prepara el administrador de `ADMIN_EMAIL` y `ADMIN_PASSWORD` (12 caracteres como mínimo; tendrá que cambiarla al entrar).
+
+1. **Render:** *New > Blueprint*, elegir el repositorio del backend y rellenar lo que pide:
+   - `ADMIN_EMAIL` y `ADMIN_PASSWORD`: el primer administrador.
+   - `ALLOWED_ORIGINS` y `APP_URL`: la dirección de la web en Netlify, con `https://`.
+   - `SMTP_*` y `MAIL_FROM`: el correo de los avisos. Se pueden dejar vacíos; entonces no se envían.
+2. **Netlify:** crear la variable `API_URL` con la dirección que da Render acabada en `/api` y volver a publicar. Mientras falte, Netlify no publica versiones nuevas.
+3. **Comprobar `TRUST_PROXY`:** indica cuántos proxies hay delante, para que el límite de intentos distinga a cada persona. Si el valor no es correcto, todos comparten el mismo límite.
+
+Render guarda una copia diaria del disco durante 7 días. Al actualizar el servidor hay unos segundos sin servicio.
 
 ---
 

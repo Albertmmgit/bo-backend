@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { join } from 'path';
@@ -48,7 +49,8 @@ const entities = [
   imports: [
     TypeOrmModule.forRoot({
       type: 'sqlite',
-      database: join(process.cwd(), 'database.sqlite'),
+      database:
+        process.env.DATABASE_PATH || join(process.cwd(), 'database.sqlite'),
       entities,
       synchronize: true, // Crea y sincroniza automáticamente las tablas según las entidades
       logging: false,

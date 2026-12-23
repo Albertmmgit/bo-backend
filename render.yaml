@@ -1,0 +1,47 @@
+# Servidor de AutoGestion Pro en Render. Ver «Publicar en internet» en API_DOCUMENTATION.md
+services:
+  - type: web
+    runtime: node
+    name: autogestion-pro-api
+    region: frankfurt
+    plan: 0.5c-512mb # el gratuito no admite disco: se perderían los datos
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api
+    autoDeployTrigger: commit
+    disk:
+      name: datos
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.4
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Europe/Madrid
+      - key: DATABASE_PATH
+        value: /var/data/database.sqlite
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      # Render las pide al crear el servicio
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
