@@ -1,0 +1,549 @@
+# 📖 Documentación de la API REST - Backend NestJS
+
+Documentación completa y actualizada de la API del sistema de gestión para concesionario y talleres (Autenticación JWT, Recuperación de Contraseña, Cambio Obligatorio de Primer Ingreso, Control de Roles, Carrocería, Renting, Informes y Estadísticas, Garantías y Administración).
+
+---
+
+## 🌐 Configuración General
+
+- **URL Base:** `http://localhost:3000/api`
+- **Formato de Intercambio:** `JSON` (`application/json`)
+- **CORS:** Habilitado para todos los orígenes (`origin: true`, métodos: `GET,HEAD,PUT,PATCH,POST,DELETE`)
+- **Puerto por defecto:** `3000`
+- **Seguridad:** JSON Web Tokens (JWT) con estándar `Authorization: Bearer <token>` y contraseñas hasheadas con `bcryptjs` (salt 10).
+
+---
+
+## 📑 Índice de Endpoints
+
+1. [Autenticación, JWT, Recuperación y Roles (`/api/auth`)](#1-módulo-de-autenticación-y-roles-apiauth)
+2. [Tableros, Columnas y Tarjetas (`/api/tableros`)](#2-módulo-de-tableros-apitableros)
+3. [Informes y Métricas Operativas (`/api/informes`)](#3-módulo-de-informes-y-estadísticas-apiinformes)
+4. [Tarjetas Archivadas (`/api/archivadas`)](#4-módulo-de-tarjetas-archivadas-apiarchivadas)
+5. [Garantías (`/api/garantias`)](#5-módulo-de-garantías-apigarantias)
+6. [Etiquetas (`/api/etiquetas`)](#6-módulo-de-etiquetas-apietiquetas)
+7. [Usuarios y Administración (`/api/usuarios`)](#7-módulo-de-usuarios-apiusuarios)
+8. [Modelos de Datos](#8-modelos-de-datos)
+
+---
+
+## 1. Módulo de Autenticación y Roles (`/api/auth`)
+
+Gestiona el ciclo de vida de usuarios, autenticación mediante JWT, política de **cambio de contraseña en primer ingreso**, sistema de **recuperación de contraseña con código temporal** y autorización RBAC.
+
+### Acceso y sesiones
+- La clave de las sesiones es `JWT_SECRET`, en `backend/.env` (32 caracteres o más). Sin ella el servidor no arranca. Al cambiarla, todos tienen que volver a entrar.
+- Las contraseñas tienen 8 caracteres como mínimo. Los usuarios nuevos reciben una provisional.
+- Con la contraseña provisional (`debeCambiarPassword: true`) solo responden `cambiar-password` y `perfil`; el resto devuelve `403`.
+- Al cambiar una contraseña dejan de valer las sesiones que esa persona tuviera abiertas (`401`).
+- **Usuario demo** para pruebas: `demo@concesionario.com` / `Demo-12345`, administrador general. Se crea al arrancar con `NODE_ENV=development`; con cualquier otro valor se desactiva. Para quitarlo del todo: borrar `prepararUsuarioDemo` (`database-seeder.service.ts`), `entrarComoDemo` y su botón (`pages/login`) y el usuario en Administración.
+- Límites cada 15 minutos (`429` al superarlos). Se guardan en memoria y se ponen a cero al reiniciar el servidor:
+
+| Qué | Máximo |
+| :--- | :--- |
+| Entradas fallidas por correo y ordenador | 10 |
+| Entradas fallidas por ordenador | 100 |
+| Códigos de recuperación pedidos por correo | 3 |
+| Códigos probados por correo | 5 |
+
+---
+
+### 1.1 Iniciar Sesión (Login)
+- **Método:** `POST`
+- **Ruta:** `/api/auth/login`
+- **Cuerpo (Body):**
+  ```json
+  {
+    "email": "carlos.ruiz@taller.com",
+    "password": "MiPassword2026!"
+  }
+  ```
+- **Respuesta:** `200 OK`
+  ```json
+  {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "Bearer",
+    "expires_in": "8h",
+    "debeCambiarPassword": false,
+    "user": {
+      "id": "usr-2",
+      "nombre": "Carlos Ruiz",
+      "email": "carlos.ruiz@taller.com",
+      "rol": "Administrador de sección",
+      "seccion": "carroceria",
+      "estado": "Activo",
+      "avatarColor": "#8e44ad",
+      "ultimoAcceso": "Hoy, 18:15",
+      "debeCambiarPassword": false
+    }
+  }
+  ```
+
+---
+
+### 1.2 Cambiar la Contraseña
+- **Método:** `POST`
+- **Ruta:** `/api/auth/cambiar-password`
+- **Cabeceras:** `Authorization: Bearer <access_token>`
+- **Cuerpo (Body):**
+  ```json
+  {
+    "nuevaPassword": "MiPasswordDefinitiva2026!"
+  }
+  ```
+- Fuera del primer ingreso hace falta también `passwordActual`. Si es incorrecta, o la nueva es igual, `400`.
+- **Respuesta:** `200 OK` con un `access_token` nuevo: el anterior deja de valer.
+
+---
+
+### 1.3 Solicitar Recuperación de Contraseña
+- **Método:** `POST`
+- **Ruta:** `/api/auth/recuperar-password`
+- **Cuerpo (Body):** `{ "email": "maria.lopez@taller.com" }`
+- Envía por correo un código de 6 dígitos que vale 15 minutos. Si el correo (`SMTP_*`) no está configurado, el código solo aparece en el registro del servidor.
+- **Respuesta:** `200 OK`, igual exista o no la cuenta.
+
+---
+
+### 1.4 Restablecer Contraseña con Código
+- **Método:** `POST`
+- **Ruta:** `/api/auth/restablecer-password`
+- **Cuerpo (Body):** `{ "email": "maria.lopez@taller.com", "token": "825443", "nuevaPassword": "NuevaPassword2026!" }`
+- **Respuesta:** `200 OK`
+
+---
+
+### 1.5 Registro / Generación de Usuarios por Admin
+- **Método:** `POST`
+- **Ruta:** `/api/auth/register`
+- **Cuerpo (Body):**
+  ```json
+  {
+    "nombre": "Elena Sánchez",
+    "email": "elena@taller.com",
+    "password": "PasswordProvisional123",
+    "rol": "Usuario de sección",
+    "seccion": "carroceria",
+    "avatarColor": "#e91e63"
+  }
+  ```
+- **Respuesta:** `201 Created`
+
+---
+
+### 1.6 Perfil y Verificación de Token
+- **Perfil:** `GET /api/auth/perfil` (o `/me`) con cabecera `Authorization: Bearer <token>`.
+- **Verificar validez:** `GET /api/auth/verificar-token`.
+
+---
+
+### 1.7 Control de Acceso por Roles (RBAC)
+Cada usuario tiene un rol y, salvo el administrador general, una sección (`renting`, `carroceria` o `garantias`). El servidor lo comprueba en cada petición y responde `403` si no hay permiso.
+
+| Acción | Administrador general | Administrador de sección | Usuario de sección |
+| :--- | :--- | :--- | :--- |
+| Ver tableros, tarjetas, completadas e incidencias | Todas | Su sección | Su sección |
+| Comentar | Todas | Su sección | Su sección |
+| Crear, modificar, ordenar y eliminar columnas y tarjetas; archivar, restaurar, marcar pagos y resolver incidencias | Todas | Su sección | No |
+| Asignar tarjetas y gestionar las automatizaciones de un tablero | Todas | Su sección | No |
+| Crear, modificar y eliminar tableros | Sí | No | No |
+| Cambiar el catálogo de etiquetas (es común a las secciones) | Sí | No | No |
+| Garantías: importar, editar y enviar expedientes, anotar y editar incidencias | Sí | Si su sección es Garantías | No |
+| Informes (`/api/informes`) y usuarios | Sí | No | No |
+
+- `@Roles('Administrador general')`: `GET /api/auth/solo-admin`
+- `@Roles('Administrador general', 'Administrador de sección')`: `GET /api/auth/gestion-taller`
+
+---
+
+## 2. Módulo de Tableros (`/api/tableros`)
+
+Gestiona los tableros Kanban, sus columnas y tarjetas para **Carrocería** y **Renting**.
+
+### 2.1 Tableros
+- `GET /api/tableros`: Lista los tableros a los que el usuario tiene acceso.
+  - Query opcional: `?tipo=carroceria` o `?tipo=renting`.
+- `GET /api/tableros/buscar?q=...&tipo=...`: Búsqueda global de tarjetas por matrícula, título, descripción o etiquetas.
+- `GET /api/tableros/:id`: Detalle de un tablero por su identificador.
+- `POST /api/tableros`: Crear un tablero (`nombre`, `tipo`, `descripcion`, `icono`, `color`) con las columnas Pendiente, En proceso y Completado. El servidor asigna el id.
+- `PUT /api/tableros/:id`: Editar nombre, descripción, icono y color. No toca columnas ni tarjetas.
+- `DELETE /api/tableros/:id`: Eliminar un tablero completo.
+
+Los datos se validan (`400` si no son correctos). Una columna o tarjeta que pertenece a otro tablero responde `404`, y un ID ya ocupado, `409`.
+
+### 2.2 Columnas
+- `POST /api/tableros/:id/columnas`: Añadir una columna nueva al flujo.
+- `PUT /api/tableros/:id/columnas/:columnaId`: Editar nombre o color de una columna.
+- `PATCH /api/tableros/:id/orden-columnas`: Cambiar el orden. Cuerpo: `{ "columnas": [ids de todas las columnas en el orden nuevo] }`.
+- `DELETE /api/tableros/:id/columnas/:columnaId`: Eliminar una columna del tablero.
+
+### 2.3 Tarjetas
+En cada columna van por `fechaCreacion`: las más antiguas arriba y las nuevas abajo. No se pueden colocar a mano.
+
+Crear, editar, mover y asignar devuelven el tablero con lo que hayan cambiado sus automatizaciones.
+- `POST /api/tableros/:id/columnas/:columnaId/tarjetas`: Añadir tarjeta a una columna.
+- `PUT /api/tableros/:id/columnas/:columnaId/tarjetas/:tarjetaId`: Editar tarjeta (soporta también `/api/tableros/:id/tarjetas/:tarjetaId`).
+- `DELETE /api/tableros/:id/columnas/:columnaId/tarjetas/:tarjetaId`: Eliminar tarjeta (soporta también `/api/tableros/:id/tarjetas/:tarjetaId`).
+  - Basta con enviar los campos que cambian. `asignadoA` se ignora: tiene su propia ruta.
+- `PATCH /api/tableros/:id/tarjetas/:tarjetaId/asignar`: Elegir quién la lleva. Body: `{ "usuarioId": "usr-3" }`, o `null` para dejarla sin responsable. Responde `400` si la persona no está activa o no tiene acceso a la sección. Se le avisa con una notificación de tipo `tarjeta`, salvo que se la asigne a sí misma.
+- `GET /api/tableros/:id/tarjetas/:tarjetaId/historial`: Creación, movimientos, asignaciones y cambios automáticos, lo más reciente primero (100 como máximo).
+- `POST /api/tableros/:id/mover-tarjeta`: Mover tarjeta a otra columna.
+  - Body: `{ "tarjetaId": "t1", "origenColumnaId": "c1-1", "destinoColumnaId": "c1-2" }`
+- `POST /api/tableros/:id/tarjetas/:tarjetaId/comentarios`: Añadir nota técnica o comentario.
+  - Body: `{ "texto": "Hola @María López", "menciones": ["usr-3"], "enviarEmail": true }`. El autor se toma del token.
+  - Cada usuario activo mencionado recibe una notificación y, si `enviarEmail` es `true` y hay SMTP configurado, un email.
+  - Body: `{ "autor": "Carlos Ruiz", "texto": "Pieza recibida en almacén.", "colorAvatar": "#8e44ad" }`
+
+### 2.4 Automatizaciones
+Reglas de un tablero: cuando pasa algo con una tarjeta, se hacen unas acciones.
+
+- `GET` y `POST /api/tableros/:id/automatizaciones`, `PUT` y `DELETE /api/tableros/:id/automatizaciones/:reglaId`.
+- `PATCH /api/tableros/:id/automatizaciones/:reglaId/activa`: `{ "activa": false }` la deja en pausa.
+- Cuerpo: `{ "disparador": "entra_columna", "columnaId": "c1-2", "acciones": [{ "tipo": "poner_etiqueta", "etiquetaId": "e1" }] }`.
+
+| `disparador` | Cuándo |
+| :--- | :--- |
+| `entra_columna` | La tarjeta entra en `columnaId`, también si se crea en ella. |
+| `crear` | Se crea una tarjeta en el tablero |
+| `incidencia` | Se anota la `incidencia` indicada o, si es `null`, cualquiera |
+| `dias_en_columna` | La tarjeta lleva `dias` días naturales seguidos en `columnaId` |
+| `plazo_vencido` | Ha pasado la fecha límite, desde el día siguiente |
+
+Las dos últimas se revisan cada minuto y se aplican una sola vez por estancia en la columna o por fecha límite (`automatizaciones_aplicadas`). `plazo_vencido` se aplica también a las tarjetas ya vencidas al crear la regla. Los días en la columna se cuentan en la tabla `estancias` (ver 3.4).
+
+| `tipo` de acción | Campos |
+| :--- | :--- |
+| `poner_etiqueta`, `quitar_etiqueta` | `etiquetaId` |
+| `asignar` | `usuarioId` |
+| `quitar_responsable` | — |
+| `prioridad` | `prioridad` |
+| `fecha_limite` | `dias` desde ese momento |
+| `avisar` | `usuarioId`, `texto` opcional |
+| `crear_tarea` | `usuarioId`, `texto`, `dias` |
+
+En `avisar` y `crear_tarea`, `usuarioId` puede ser `responsable`: quien lleve la tarjeta en ese momento. Las reglas se aplican por orden de creación y lo que cambia una no dispara otras. Si una etiqueta o persona ya no existe, esa acción se omite y consta en el historial. Al eliminar una columna se eliminan sus reglas.
+
+**Carga directa en la base de datos (Power Automate):** cada minuto se aplican las reglas a las tarjetas nuevas, que son las que tienen `tarjetas.reglasAplicadas` a 0, su valor por defecto. No hay que rellenar esa columna. Los cambios hechos directamente en la base de datos sobre tarjetas que ya existían (columna o incidencia) no disparan `entra_columna` ni `incidencia`; las reglas por tiempo sí los tienen en cuenta.
+
+---
+
+## 3. Módulo de Informes y Estadísticas (`/api/informes`)
+
+Calcula y expone métricas operativas de taller en tiempo real.
+
+### 3.1 Resumen Ejecutivo y Métricas KPI
+- **Método:** `GET`
+- **Ruta:** `/api/informes/resumen`
+- **Query Params opcionales:** `?modulo=todos` | `?modulo=carroceria` | `?modulo=renting`
+- **Respuesta:** `200 OK`
+  ```json
+  {
+    "modulo": "todos",
+    "metricas": [
+      {
+        "title": "Tarjetas Activas en Tableros",
+        "value": "27",
+        "trend": "En los tableros",
+        "trendUp": true,
+        "icon": "🚗",
+        "color": "#3b82f6"
+      },
+      {
+        "title": "Tarjetas Archivadas (Histórico)",
+        "value": "5",
+        "trend": "Completadas",
+        "trendUp": true,
+        "icon": "📁",
+        "color": "#10b981"
+      },
+      {
+        "title": "Tiempo Medio Creación → Archivo",
+        "value": "3.5 días",
+        "trend": "Sobre 5 completadas",
+        "trendUp": true,
+        "icon": "⏱️",
+        "color": "#8b5cf6"
+      },
+      {
+        "title": "Tasa Global de Incidencias",
+        "value": "12.5%",
+        "trend": "6 de 12 tarjetas",
+        "trendUp": true,
+        "icon": "⚠️",
+        "color": "#f59e0b"
+      }
+    ],
+    "totalActivas": 27,
+    "totalArchivadas": 5,
+    "tiempoMedioHoras": 85,
+    "tasaIncidenciasPorcentaje": 12.5
+  }
+  ```
+
+### 3.2 Informe de Tiempos de Resolución
+- **Método:** `GET`
+- **Ruta:** `/api/informes/tiempos`
+- **Query Params opcionales:** `?modulo=todos` | `?modulo=carroceria` | `?modulo=renting`
+- **Respuesta:** `200 OK` (Array con cálculo exacto de días, horas y texto formateado como *"2 días, 8 horas"*).
+
+### 3.3 Informe de Incidencias
+- **Método:** `GET`
+- **Ruta:** `/api/informes/incidencias`
+- **Query Params opcionales:** `?modulo=todos` | `?modulo=carroceria` | `?modulo=renting`
+- **Respuesta:** `200 OK` (Estadísticas agrupadas por tipo, porcentaje y lista de tarjetas afectadas).
+
+---
+
+### 3.4 Tiempos por columna (Renting)
+- **Endpoint:** `GET /informes/renting/columnas` · administradores generales y de la sección Renting.
+- Una fila por cada paso de una tarjeta por una columna: `tarjetaId, titulo, descripcion, tableroId, tableroNombre, columna, orden, desde, hasta, completa`. `hasta` es `null` mientras sigue en ella.
+- Se guardan en `estancias` al crear, mover, archivar o restaurar y en una revisión cada minuto, que recoge también los cambios hechos directamente en la base de datos.
+- `completa: false`: la tarjeta ya estaba en la columna cuando se empezó a medir (22/12/2026), así que lleva más tiempo del que se sabe.
+
+---
+
+## Informes diarios por email (`/api/informes-diarios`)
+Solo administrador general. Se envían de lunes a viernes a su `hora`, una vez al día por persona, y solo a quien tiene algo pendiente. Necesitan `SMTP_*` y `APP_URL` en `backend/.env`; sin ellos se pueden configurar, pero no se envían.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/informes-diarios` | `{ emailDisponible, informes }`, cada uno con el resultado de sus últimos `envios` |
+| `POST` | `/informes-diarios` | Crea un informe |
+| `PUT` | `/informes-diarios/:id` | Lo cambia, activa o pausa |
+| `DELETE` | `/informes-diarios/:id` | Lo elimina |
+| `POST` | `/informes-diarios/vista-previa/:usuarioId` | Con los datos del informe, `{ asunto, html }` que recibiría ahora; no envía ni guarda nada |
+
+```json
+{
+  "nombre": "Pendientes de carrocería",
+  "activo": true,
+  "hora": "08:00",
+  "destinatarios": ["usr-2"],
+  "contenido": ["incidencias", "tarjetas", "paradas", "tareas", "menciones"],
+  "alcance": "usuarios",
+  "usuarios": ["usr-2", "usr-3"],
+  "seccion": null
+}
+```
+- `alcance`: `propio` (cada uno lo suyo), `usuarios` (lo de las personas de `usuarios`) o `seccion` (todo lo de `seccion`, también sin asignar).
+- Nadie recibe datos de una sección que no puede ver. Los recordatorios personales solo le llegan a su dueño y no salen en la vista previa de otro.
+- Si falla el correo se reintenta cada 15 minutos, hasta 3 horas después de la hora. Al guardarlo pasada la hora, empieza al día siguiente.
+
+---
+
+## Plantillas de mensajes (`/api/plantillas`)
+| Método | Ruta | Quién |
+|---|---|---|
+| `GET` | `/plantillas?seccion=` | Quien ve la sección. Devuelve las suyas y las comunes (`seccion: null`) |
+| `POST` / `PUT /:id` / `DELETE /:id` | `/plantillas` | Administradores de la sección; las comunes, solo el general |
+
+Cuerpo: `{ seccion, titulo, texto }`. El texto admite `{matricula}`, `{titulo}`, `{descripcion}`, `{incidencia}` y `{fecha_limite}`, que rellena la pantalla.
+
+---
+
+## 4. Módulo de Tarjetas Archivadas (`/api/archivadas`)
+
+Gestiona las tarjetas archivadas tras marcar el check redondo.
+
+- `GET /api/archivadas`: Lista todas las tarjetas archivadas (soporta `?tableroId=...`).
+- `POST /api/archivadas/archivar`: Archiva la tarjeta tal como está guardada y la devuelve. `404` si ya no está en el tablero.
+  - Body: `{ "tableroId": "1", "tarjetaId": "t-1" }`
+- `POST /api/archivadas/:id/restaurar`: Restaura la tarjeta al tablero y columna de origen.
+  - Body: `{ "tableroId": "1" }`
+- `PATCH /api/archivadas/:id/pago`: Marca o desmarca como pagada (`{ "pagada": true }`). Guarda la fecha y quién lo hizo.
+- `DELETE /api/archivadas/:id`: Eliminación definitiva del archivo.
+
+---
+
+## Seguimiento de incidencias de tarjetas (`/api/incidencias-tarjeta`)
+
+El historial se rellena solo: anotar una incidencia en una tarjeta abre un registro, cambiarla lo corrige y volver a `Sin incidencia` lo da por resuelto.
+
+- `GET /api/incidencias-tarjeta?tipo=renting`: Lista las incidencias de un módulo (`renting` o `carroceria`).
+- `PATCH /api/incidencias-tarjeta/:id`: Resuelve o reabre (`{ "estado": "RESUELTA" }` o `PENDIENTE`) y actualiza la tarjeta. Devuelve 409 si la tarjeta ya tiene otra pendiente.
+
+---
+
+## 5. Módulo de Garantías (`/api/garantias`)
+
+- `GET /api/garantias`: Lista todos los expedientes (soporta filtro `?estado=En Revisión`).
+- `GET /api/garantias/:expediente`: Detalle de un expediente individual por su código.
+- `PUT /api/garantias`: Guardado por lotes (botón *"Enviar Cambios"*). De cada expediente se envía el número y solo los campos que cambian: `[{ "expediente": "GAR-2026-0041", "cliente": "Ana" }]`. Solo modifica los `PENDIENTE` y devuelve esos.
+- `PUT /api/garantias/:expediente`: Actualización de un expediente individual. No cambia su número ni su envío.
+- `POST /api/garantias`: Creación de un nuevo expediente. `409` si el número ya existe.
+- `POST /api/garantias/importar`: Carga expedientes de un Excel (`{ "items": [...] }`). Entran como `PENDIENTE`; los que ya existen no se modifican.
+- `PATCH /api/garantias/estado-envio`: Cambia el envío (`{ "expedientes": ["GAR-2026-0041"], "estadoEnvio": "ENVIADO" }`). Valores: `PENDIENTE`, `ENVIADO` y `MANUAL` (completado a mano en el CRM).
+
+Los expedientes no se borran. La pestaña Registro los muestra todos y Expedientes solo los `PENDIENTE`.
+
+### Incidencias (`/api/incidencias-garantia`)
+
+- `GET /api/incidencias-garantia`: Lista las incidencias con sus comentarios.
+- `POST /api/incidencias-garantia`: Anota una incidencia (`{ "expediente": "GAR-2026-0041", "incidencia": "OPERADOR NO FICHADO", "tipo": "W" }`). Devuelve 409 si el expediente ya tiene una pendiente.
+- `PATCH /api/incidencias-garantia/:id`: Cambia `incidencia`, `tipo`, `estado` (`PENDIENTE`, `RESUELTA`, `ANULADA - CERRADA`), `caducada` u `observaciones`.
+- `POST /api/incidencias-garantia/:id/comentarios`: Añade un comentario (`{ "texto", "menciones": ["usr-2"], "enviarEmail": true }`) y avisa a los mencionados.
+
+---
+
+## 6. Módulo de Etiquetas (`/api/etiquetas`)
+
+- `GET /api/etiquetas`: Lista de etiquetas disponibles.
+- `POST /api/etiquetas`: Crear nueva etiqueta (`{ "texto": "Híbrido", "color": "#10b981" }`).
+- `PUT /api/etiquetas/:id`: Modificar texto o color de una etiqueta, también en las tarjetas que la tienen.
+- `DELETE /api/etiquetas/:id`: Eliminar etiqueta y quitarla de las tarjetas.
+
+El texto no se puede repetir (`409`) ni quedar vacío, y el color debe ser hexadecimal (`400`).
+
+---
+
+## 7. Módulo de Usuarios (`/api/usuarios`)
+
+- `GET /api/usuarios`: Lista todos los usuarios sanitizados (sin hashes de contraseña).
+- `GET /api/usuarios/:id`: Obtener el detalle de un usuario específico.
+- `POST /api/usuarios`: Crear usuario (sin `password` recibe una provisional que tendrá que cambiar al entrar).
+- `PUT /api/usuarios/:id`: Modificar campos del usuario (nombre, rol, sección, contraseña). Siempre debe quedar un administrador general activo (`409`).
+- `PATCH /api/usuarios/:id/toggle-estado`: Alternar rápidamente el estado entre `Activo` e `Inactivo`.
+- `DELETE /api/usuarios/:id`: Eliminar usuario del sistema.
+
+---
+
+### Mi día y plazos (cualquier rol autenticado)
+
+- `GET /api/mi-dia`: Tarjetas asignadas al usuario e incidencias pendientes en las que está etiquetado o cuya tarjeta tiene asignada. Un usuario de sección recibe todas las pendientes de su sección (`etiquetados` indica en cuáles está), salvo las que ya se han marcado como resueltas en el DMS. Lo más urgente primero.
+- `GET /api/mi-dia?alcance=equipo`: Todo lo pendiente de las secciones que administra; vacío para un usuario de sección.
+
+- `POST /api/mi-dia/incidencias/:id/avisar-resuelta`: Cualquier usuario de la sección, esté o no etiquetado, indica que ya está resuelta en el DMS. Publica un comentario que avisa a quienes hayan etiquetado a alguien en ella y a los administradores de la sección (o a los generales, si no hay nadie). La incidencia sigue `PENDIENTE` hasta que un administrador la cierra; si después etiquetan a alguien que no sea de los avisados, el aviso queda anulado.
+
+Los plazos están en `backend/src/common/plazos.ts` y son **provisionales**:
+
+| Qué | Plazo en días naturales |
+| :--- | :--- |
+| Tarjeta de prioridad alta / media / baja, desde que se crea | 3 / 7 / 14 |
+| Incidencia de una tarjeta, desde que se anota | 5 |
+| Incidencia de garantía, desde su fecha | 10 |
+| Tarjeta parada: sin cambios ni comentarios | 5 |
+
+`fechaLimite` (`AAAA-MM-DD`) se guarda en cada tarjeta y se puede cambiar o quitar (`null`) con `PUT /api/tableros/:id/tarjetas/:tarjetaId`. En las incidencias se calcula al leerlas.
+
+El servidor revisa los plazos al arrancar y cada hora, y crea una notificación de tipo `plazo` para el responsable y las personas etiquetadas: el día anterior o el mismo día, cuando ha vencido y cuando la tarjeta está parada. No repite avisos ni envía emails.
+
+### Tareas de la agenda (cualquier rol autenticado)
+
+- `GET /api/tareas`: Las tareas del usuario: pendientes y hechas en los últimos 7 días. `editable` indica si puede cambiarlas.
+- `GET /api/tareas?alcance=equipo`: También las de las personas a las que puede asignar; vacío para un usuario de sección.
+- `GET /api/tareas/asignables`: Personas activas a las que puede asignar tareas.
+- `POST /api/tareas` y `PUT /api/tareas/:id`: `{ titulo, notas?, fecha: "AAAA-MM-DD", hora?: "HH:MM", asignadaAId }`.
+- `PATCH /api/tareas/:id/hecha`: `{ hecha: true | false }`.
+- `DELETE /api/tareas/:id`
+
+| Acción | Quién |
+| :--- | :--- |
+| Asignar | Administrador general, a cualquiera. Administrador de sección, a los de su sección. Cualquiera, a sí mismo |
+| Cambiar o eliminar | El administrador que la creó y los administradores generales. Los recordatorios personales, solo su dueño |
+| Marcar como hecha o reabrir | Quien la tiene asignada y quien puede cambiarla |
+
+Los recordatorios que cada uno se pone a sí mismo solo los ve él.
+
+Se crea una notificación de tipo `tarea` al asignarla, al completarla o reabrirla otra persona, al llegar su día y hora (se revisa cada minuto) y al día siguiente si sigue pendiente. No se envían emails.
+
+### Usuarios mencionables y notificaciones (cualquier rol autenticado)
+
+- `GET /api/usuarios/mencionables?seccion=...`: Usuarios activos con acceso a esa sección (id, nombre, rol y color), sin email.
+- `GET /api/notificaciones`: Últimas 30 notificaciones propias y total sin leer.
+- `GET /api/notificaciones/config`: Indica si el envío de email está configurado.
+- `PATCH /api/notificaciones/:id/leida`: Marca una notificación propia como leída.
+- `PATCH /api/notificaciones/leidas`: Marca todas las propias como leídas.
+
+El email se configura en `backend/.env` con las variables `SMTP_*`, `MAIL_FROM` y `APP_URL` (ver `.env.example`).
+
+---
+
+## 8. Modelos de Datos
+
+### Usuario
+```typescript
+export type RolUsuario = 
+  | 'Administrador general'
+  | 'Administrador de sección'
+  | 'Usuario de sección';
+
+export type Seccion = 'renting' | 'carroceria' | 'garantias';
+
+export interface Usuario {
+  id: string;
+  nombre: string;
+  email: string;
+  password?: string;
+  rol: RolUsuario;
+  seccion?: Seccion | null; // vacía en el administrador general
+  estado: 'Activo' | 'Inactivo';
+  avatarColor: string;
+  ultimoAcceso: string;
+  debeCambiarPassword?: boolean;
+}
+```
+
+### Tablero, Columna y Tarjeta
+```typescript
+export interface Tablero {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  color: string;
+  colorDark: string;
+  icono: string;
+  tipo?: 'carroceria' | 'renting';
+  columnas: Columna[];
+}
+
+export interface Columna {
+  id: string;
+  nombre: string;
+  color: string;
+  tarjetas: Tarjeta[];
+}
+
+export interface Tarjeta {
+  id: string;
+  titulo: string;
+  descripcion?: string;
+  descripcionDetalle?: string;
+  etiquetas: Etiqueta[];
+  prioridad: 'alta' | 'media' | 'baja';
+  fechaCreacion: string | Date;
+  fechaArchivado?: string | Date;
+  incidencia?: string;
+  comentarios: Comentario[];
+  fechaLimite?: string | null;
+  asignadoA?: { id: string; nombre: string; iniciales: string; colorAvatar: string } | null;
+}
+```
+
+---
+
+## 🗄️ Capa de Persistencia y Base de Datos (SQLite + TypeORM)
+
+La API cuenta con una capa de persistencia relacional completa mediante **TypeORM** y **SQLite**:
+
+- **Motor de base de datos:** SQLite embebido (`database.sqlite` en la raíz del backend). No requiere configurar servidores externos ni contenedores Docker.
+- **Entidades relacionales (`src/database/entities/`):**
+  - `UsuarioEntity` (`usuarios`): Gestión de cuentas, roles, hashes bcrypt, tokens de recuperación y estado de primer acceso.
+  - `TableroEntity` (`tableros`): Tableros de taller con relación `OneToMany` a columnas.
+  - `ColumnaEntity` (`columnas`): Columnas ordenadas con relación `ManyToOne` al tablero y `OneToMany` a tarjetas.
+  - `TarjetaEntity` (`tarjetas`): Tarjetas con metadatos, etiquetas JSON, incidencias y relación `OneToMany` a comentarios.
+  - `ComentarioEntity` (`comentarios`): Comentarios con autor, fecha e iniciales asociados a la tarjeta.
+  - `AutomatizacionEntity` (`automatizaciones`), `AutomatizacionAplicadaEntity` (`automatizaciones_aplicadas`) e `HistorialTarjetaEntity` (`historial_tarjetas`): Reglas de cada tablero e historial de cada tarjeta.
+  - `EtiquetaEntity` (`etiquetas`): Catálogo de etiquetas disponibles.
+  - `ExpedienteGarantiaEntity` (`expedientes_garantia`): Registro integral de garantías mecánicas y de chapa/pintura.
+- **Auto-Seeder (`DatabaseSeederService`):**
+  Al arrancar la aplicación (`onApplicationBootstrap`), si las tablas están vacías, se pueblan automáticamente los 5 usuarios demo, tableros de Carrocería y Renting, tarjetas de ejemplo, etiquetas y 10 expedientes de garantía reales. Los cambios de datos que se aplican una sola vez (`actualizarDatos`) se controlan con `PRAGMA user_version`.
+
+---
+
+## 🚀 Puesta en Marcha Rápida
+
+```bash
+cd backend
+npm run start:dev
+```
+La API creará automáticamente `database.sqlite` (si no existe), sincronizará el esquema relacional, precargará los datos semilla y estará lista y escuchando en: `http://localhost:3000/api`
