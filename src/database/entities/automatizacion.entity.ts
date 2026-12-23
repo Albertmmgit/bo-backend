@@ -6,11 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
-import {
-  AccionAutomatica,
-  Disparador,
-  TipoIncidencia,
-} from '../../common/interfaces';
+import { AccionAutomatica, Disparador } from '../../common/interfaces';
 import { ColumnaEntity } from './columna.entity';
 import { TableroEntity } from './tablero.entity';
 
@@ -48,7 +44,7 @@ export class AutomatizacionEntity {
 
   // Solo con el disparador incidencia; vacía, cualquiera
   @Column({ type: 'varchar', length: 100, nullable: true })
-  incidencia?: TipoIncidencia | null;
+  incidencia?: string | null;
 
   @Column({ type: 'simple-json' })
   acciones: AccionAutomatica[];

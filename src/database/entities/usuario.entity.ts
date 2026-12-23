@@ -22,6 +22,10 @@ export class UsuarioEntity {
   @Column({ type: 'varchar', length: 20, nullable: true })
   seccion?: Seccion | null;
 
+  // Taller de los usuarios de renting, que solo trabajan con su tablero
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  tableroId?: string | null;
+
   @Column({ type: 'varchar', length: 20, default: 'Activo' })
   estado: 'Activo' | 'Inactivo';
 

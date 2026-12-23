@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { puedeVer } from '../auth/permisos';
+import { puedeVer, puedeVerEn } from '../auth/permisos';
 import { obtenerIniciales } from '../common/iniciales';
 import { Seccion, UsuarioAsignado } from '../common/interfaces';
 import {
@@ -25,23 +25,33 @@ export class AsignacionService {
     private readonly notificacionesService: NotificacionesService,
   ) {}
 
-  /** Persona activa y con acceso a la sección, o null si no puede llevar sus tarjetas. */
+  /**
+   * Persona activa y con acceso al tablero, o null si no puede llevar sus tarjetas. Sin
+   * tablero basta con que tenga acceso a la sección.
+   */
   async buscarAsignable(
     usuarioId: string,
     seccion: Seccion,
+    tableroId?: string,
   ): Promise<UsuarioEntity | null> {
     const [usuario] = await this.usuariosService.findActivosByIds([usuarioId]);
-    return usuario && puedeVer(usuario, seccion) ? usuario : null;
+    const tieneAcceso =
+      usuario &&
+      (tableroId === undefined
+        ? puedeVer(usuario, seccion)
+        : puedeVerEn(usuario, seccion, tableroId));
+    return tieneAcceso ? usuario : null;
   }
 
   async exigirAsignable(
     usuarioId: string,
     seccion: Seccion,
+    tableroId?: string,
   ): Promise<UsuarioEntity> {
-    const usuario = await this.buscarAsignable(usuarioId, seccion);
+    const usuario = await this.buscarAsignable(usuarioId, seccion, tableroId);
     if (!usuario) {
       throw new BadRequestException(
-        'Esa persona no está activa o no tiene acceso a esta sección.',
+        'Esa persona no está activa o no tiene acceso a este tablero.',
       );
     }
     return usuario;

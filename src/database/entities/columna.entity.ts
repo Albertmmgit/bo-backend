@@ -23,6 +23,11 @@ export class ColumnaEntity {
   @Column({ type: 'int', default: 0 })
   orden: number;
 
+  /** En los tableros de un taller, la columna del tablero general a la que corresponde. */
+  @Index()
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  comunId?: string | null;
+
   @Index()
   @ManyToOne(() => TableroEntity, (tablero) => tablero.columnas, {
     onDelete: 'CASCADE',

@@ -20,7 +20,12 @@ import {
 } from './dto/tablero.dto';
 import { AccesoTableroGuard } from './acceso-tablero.guard';
 import { Acceso } from '../auth/decorators/acceso.decorator';
-import { esAdminGeneral, exigirVer } from '../auth/permisos';
+import {
+  esAdminGeneral,
+  esDeTaller,
+  exigirVer,
+  puedeVerTablero,
+} from '../auth/permisos';
 import { Seccion } from '../common/interfaces';
 import {
   ActualizarTarjetaDto,
@@ -44,20 +49,24 @@ export class TablerosController {
     @CurrentUser() usuario: UsuarioEntity,
     @Query('tipo') tipo?: Seccion,
   ) {
-    return this.tablerosService.findAll(this.seccionVisible(usuario, tipo));
+    return this.tablerosService.findAll(
+      this.seccionVisible(usuario, tipo),
+      esDeTaller(usuario) ? (usuario.tableroId ?? '') : undefined,
+    );
   }
 
   @Get('buscar')
   @Acceso('listado')
-  search(
+  async search(
     @CurrentUser() usuario: UsuarioEntity,
     @Query('q') q: string,
     @Query('tipo') tipo?: Seccion,
   ) {
-    return this.tablerosService.search(
+    const tarjetas = await this.tablerosService.search(
       q || '',
       this.seccionVisible(usuario, tipo),
     );
+    return tarjetas.filter((t) => puedeVerTablero(usuario, t.origenTableroId));
   }
 
   @Get(':id')
@@ -118,7 +127,7 @@ export class TablerosController {
   // --- GESTIÓN DE TARJETAS ---
 
   @Post(':id/columnas/:columnaId/tarjetas')
-  @Acceso('editar')
+  @Acceso('tarjetas')
   addCard(
     @Param('id') id: string,
     @Param('columnaId') columnaId: string,
@@ -130,7 +139,7 @@ export class TablerosController {
 
   // Soporte para PUT con o sin columnaId
   @Put(':id/columnas/:columnaId/tarjetas/:tarjetaId')
-  @Acceso('editar')
+  @Acceso('tarjetas')
   updateCardWithCol(
     @Param('id') id: string,
     @Param('tarjetaId') tarjetaId: string,
@@ -141,7 +150,7 @@ export class TablerosController {
   }
 
   @Put(':id/tarjetas/:tarjetaId')
-  @Acceso('editar')
+  @Acceso('tarjetas')
   updateCard(
     @Param('id') id: string,
     @Param('tarjetaId') tarjetaId: string,
@@ -172,7 +181,7 @@ export class TablerosController {
 
   // Mover tarjeta entre columnas
   @Post(':id/mover-tarjeta')
-  @Acceso('editar')
+  @Acceso('tarjetas')
   moveCard(
     @Param('id') id: string,
     @Body() body: MoverTarjetaDto,

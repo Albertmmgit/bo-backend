@@ -9,7 +9,8 @@ import { ACCESO_KEY, NivelAcceso } from '../auth/decorators/acceso.decorator';
 import {
   esAdminGeneral,
   exigirEditar,
-  exigirVer,
+  exigirEditarTarjetas,
+  exigirVerTablero,
   seccionDeTablero,
 } from '../auth/permisos';
 
@@ -33,10 +34,9 @@ export class AccesoTableroGuard implements CanActivate {
         'Solo el administrador general puede crear, modificar o eliminar tableros.',
       );
     }
-    (nivel === 'ver' ? exigirVer : exigirEditar)(
-      user,
-      seccionDeTablero(params.id),
-    );
+    if (nivel === 'ver') exigirVerTablero(user, params.id);
+    else if (nivel === 'tarjetas') exigirEditarTarjetas(user, params.id);
+    else exigirEditar(user, seccionDeTablero(params.id));
     return true;
   }
 }

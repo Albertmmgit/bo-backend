@@ -15,6 +15,7 @@ import { avisoVigente } from '../common/etiquetados';
 import { AvisoResuelta } from '../common/interfaces';
 import { hoy, sumarDias } from '../common/fechas';
 import { DIAS_INCIDENCIA_GARANTIA } from '../common/plazos';
+import { CatalogoIncidenciasService } from '../incidencias/incidencias.service';
 import { CrearComentarioDto } from '../comentarios/dto/crear-comentario.dto';
 import { ActualizarIncidenciaDto, CrearIncidenciaDto } from './dto/incidencias.dto';
 import { GarantiasService } from './garantias.service';
@@ -32,6 +33,7 @@ export class IncidenciasService {
     private readonly incidenciaRepo: Repository<IncidenciaGarantiaEntity>,
     private readonly garantiasService: GarantiasService,
     private readonly comentariosService: ComentariosService,
+    private readonly catalogoIncidencias: CatalogoIncidenciasService,
   ) {}
 
   async findAll(): Promise<IncidenciaGarantia[]> {
@@ -48,6 +50,7 @@ export class IncidenciasService {
 
   async crear(dto: CrearIncidenciaDto): Promise<IncidenciaGarantia> {
     const exp = await this.garantiasService.findByExpediente(dto.expediente);
+    await this.catalogoIncidencias.comprobar('garantias', dto.incidencia);
     const abierta = await this.incidenciaRepo.existsBy({
       expediente: dto.expediente,
       estado: 'PENDIENTE',
@@ -79,6 +82,9 @@ export class IncidenciasService {
     { estado, ...datos }: ActualizarIncidenciaDto,
   ): Promise<IncidenciaGarantia> {
     const incidencia = await this.buscar(id);
+    if (datos.incidencia && datos.incidencia !== incidencia.incidencia) {
+      await this.catalogoIncidencias.comprobar('garantias', datos.incidencia);
+    }
     Object.assign(incidencia, datos);
     if (estado && estado !== incidencia.estado) {
       this.aplicarEstado(incidencia, estado);

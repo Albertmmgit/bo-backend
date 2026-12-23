@@ -92,7 +92,12 @@ export class MotorReglasService
 
       const reglas = (
         await this.reglaRepo.find({
-          where: { tableroId: tablero.id, activa: true },
+          // Las del tablero general valen para todos los de su sección
+          where: [
+            { tableroId: tablero.id, activa: true },
+            { tablero: { general: true, tipo: tablero.tipo }, activa: true },
+          ],
+          loadEagerRelations: false,
           order: { fechaCreacion: 'ASC', id: 'ASC' },
         })
       ).filter((r) => sucesos.includes(r.disparador) && cumple(r, tarjeta));
@@ -122,6 +127,8 @@ export class MotorReglasService
           activa: true,
           disparador: In(['dias_en_columna', 'plazo_vencido']),
         },
+        relations: { tablero: true },
+        loadEagerRelations: false,
         order: { fechaCreacion: 'ASC', id: 'ASC' },
       });
       // Se buscan todas antes de aplicar ninguna: una podría cambiar lo que cumple otra
@@ -162,7 +169,11 @@ export class MotorReglasService
               select: { id: true, fechaLimite: true },
               where: {
                 archivada: false,
-                columna: { tablero: { id: regla.tableroId } },
+                columna: {
+                  tablero: regla.tablero!.general
+                    ? { tipo: regla.tablero!.tipo }
+                    : { id: regla.tableroId },
+                },
                 fechaLimite: LessThan(hoy()),
               },
               loadEagerRelations: false,
@@ -306,6 +317,7 @@ export class MotorReglasService
         const persona = await this.asignacionService.buscarAsignable(
           accion.usuarioId,
           tablero.tipo,
+          tablero.id,
         );
         if (!persona)
           return 'No se ha asignado: la persona ya no está disponible.';
@@ -373,7 +385,9 @@ export class MotorReglasService
     { tarjeta, tablero }: Contexto,
   ): Promise<UsuarioEntity | null> {
     const id = usuarioId === RESPONSABLE ? tarjeta.asignadoA?.id : usuarioId;
-    return id ? this.asignacionService.buscarAsignable(id, tablero.tipo) : null;
+    return id
+      ? this.asignacionService.buscarAsignable(id, tablero.tipo, tablero.id)
+      : null;
   }
 
   private motivoDe(
@@ -403,7 +417,8 @@ export const sucesosAlCrear = (incidencia?: string): Disparador[] => [
 
 const cumple = (r: AutomatizacionEntity, tarjeta: TarjetaEntity): boolean => {
   if (r.disparador === 'entra_columna') {
-    return r.columnaId === tarjeta.columna?.id;
+    const { id, comunId } = tarjeta.columna!;
+    return r.columnaId === id || r.columnaId === comunId;
   }
   if (r.disparador === 'incidencia') {
     return !r.incidencia || r.incidencia === tarjeta.incidencia;

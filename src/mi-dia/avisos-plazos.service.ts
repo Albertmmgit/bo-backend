@@ -4,7 +4,7 @@ import {
   OnApplicationBootstrap,
   OnApplicationShutdown,
 } from '@nestjs/common';
-import { puedeEditar, puedeVer } from '../auth/permisos';
+import { puedeEditar, puedeVerEn } from '../auth/permisos';
 import { hoy, sumarDias } from '../common/fechas';
 import { UsuarioEntity } from '../database/entities';
 import {
@@ -67,7 +67,7 @@ export class AvisosPlazosService
         }
         await this.avisar(
           [t.asignadaA.id],
-          (u) => puedeVer(u, t.seccion),
+          (u) => puedeVerEn(u, t.seccion, t.tableroId),
           avisos,
           {
             tableroId: t.tableroId,
@@ -90,7 +90,10 @@ export class AvisosPlazosService
         await this.avisar(
           responsablesDe(i),
           // Si ya han avisado de que está resuelta, solo falta que backoffice la cierre
-          (u) => (i.avisoResuelta ? puedeEditar : puedeVer)(u, i.seccion),
+          (u) =>
+            i.avisoResuelta
+              ? puedeEditar(u, i.seccion)
+              : puedeVerEn(u, i.seccion, i.tableroId),
           [aviso && { ...aviso, clave: `incidencia-${aviso.clave}` }],
           {
             tableroId: enGarantias ? 'garantias' : i.tableroId,

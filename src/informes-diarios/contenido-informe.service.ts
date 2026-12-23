@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { puedeVer } from '../auth/permisos';
+import { esDeTaller, puedeVer, puedeVerEn } from '../auth/permisos';
 import { hoy, sumarDias } from '../common/fechas';
 import {
   ContenidoInforme,
@@ -55,11 +55,11 @@ export class ContenidoInformeService {
         this.tareasService.paraRecordar(),
         this.usuariosService.findAll(),
       ]);
-    const seccionDe = new Map(usuarios.map((u) => [u.id, u.seccion]));
+    const porId = new Map(usuarios.map((u) => [u.id, u]));
 
     const tarjetas = todasTarjetas.filter(
       (t) =>
-        puedeVer(destinatario, t.seccion) &&
+        puedeVerEn(destinatario, t.seccion, t.tableroId) &&
         entra(t.asignadaA ? [t.asignadaA.id] : [], t.seccion),
     );
     const enFila = (t: (typeof tarjetas)[number], extra = '') => ({
@@ -80,7 +80,8 @@ export class ContenidoInformeService {
         titulo: 'Tareas para hoy o atrasadas',
         filas: tareas
           .filter((t) => {
-            const suSeccion = seccionDe.get(t.asignadaAId);
+            const asignada = porId.get(t.asignadaAId);
+            const suSeccion = asignada?.seccion;
             if (t.creadaPorId === t.asignadaAId) {
               return (
                 conPersonales &&
@@ -91,7 +92,11 @@ export class ContenidoInformeService {
             const visible =
               t.asignadaAId === destinatario.id ||
               destinatario.rol === 'Administrador general' ||
-              (!!suSeccion && puedeVer(destinatario, suSeccion));
+              (!!suSeccion &&
+                puedeVer(destinatario, suSeccion) &&
+                // Los de un taller no ven las de otro
+                (!esDeTaller(destinatario) ||
+                  asignada?.tableroId === destinatario.tableroId));
             return visible && entra([t.asignadaAId], suSeccion);
           })
           .map((t) => ({
@@ -125,7 +130,7 @@ export class ContenidoInformeService {
         filas: todasIncidencias
           .filter(
             (i) =>
-              puedeVer(destinatario, i.seccion) &&
+              puedeVerEn(destinatario, i.seccion, i.tableroId) &&
               entra(responsablesDe(i), i.seccion),
           )
           .map((i) => {

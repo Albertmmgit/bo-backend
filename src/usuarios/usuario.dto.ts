@@ -23,6 +23,11 @@ class DatosUsuarioDto {
   @IsIn(SECCIONES, { message: 'La sección no es válida.' })
   seccion?: Seccion | null;
 
+  /** Obligatorio en los usuarios de renting. */
+  @IsOptional()
+  @IsString()
+  tableroId?: string | null;
+
   @Omitible()
   @IsIn(['Activo', 'Inactivo'], { message: 'El estado no es válido.' })
   estado?: 'Activo' | 'Inactivo';

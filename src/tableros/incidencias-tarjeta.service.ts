@@ -14,10 +14,8 @@ import {
 import { avisoVigente, Etiquetado, etiquetadosEn } from '../common/etiquetados';
 import { enSerie } from '../common/en-serie';
 import { sumarDias } from '../common/fechas';
-import { AvisoResuelta, TipoIncidencia } from '../common/interfaces';
+import { AvisoResuelta, SIN_INCIDENCIA } from '../common/interfaces';
 import { DIAS_INCIDENCIA_TARJETA } from '../common/plazos';
-
-const SIN_INCIDENCIA: TipoIncidencia = 'Sin incidencia';
 
 /** La incidencia y su comentario se guardan a la vez, y el comentario puede llegar antes. */
 const MARGEN_AVISO_MS = 60_000;
@@ -74,7 +72,7 @@ export class IncidenciasTarjetaService {
 
   private async registrar(
     tarjeta: Pick<TarjetaEntity, 'id' | 'titulo' | 'descripcion'>,
-    actual: TipoIncidencia,
+    actual: string,
     tableroId: string,
     usuario: string,
   ): Promise<void> {
@@ -132,7 +130,7 @@ export class IncidenciasTarjetaService {
       });
       await this.actualizarTarjeta(
         incidencia.tarjetaId,
-        incidencia.incidencia as TipoIncidencia,
+        incidencia.incidencia,
       );
     }
 
@@ -142,6 +140,17 @@ export class IncidenciasTarjetaService {
 
   async guardarAvisoResuelta(id: string, aviso: AvisoResuelta): Promise<void> {
     await this.incidenciaRepo.update(id, { avisoResuelta: aviso });
+  }
+
+  /** Al restaurar una tarjeta en otro tablero, su seguimiento la acompaña. */
+  async cambiarTablero(
+    tarjetaId: string,
+    { id, nombre }: Pick<TableroEntity, 'id' | 'nombre'>,
+  ): Promise<void> {
+    await this.incidenciaRepo.update(
+      { tarjetaId },
+      { tableroId: id, tableroNombre: nombre },
+    );
   }
 
   async buscar(id: string): Promise<IncidenciaTarjetaEntity> {
@@ -170,7 +179,7 @@ export class IncidenciasTarjetaService {
   /** Las tarjetas completadas no se tocan: conservan su incidencia para los informes. */
   private async actualizarTarjeta(
     id: string,
-    incidencia: TipoIncidencia,
+    incidencia: string,
   ): Promise<void> {
     await this.tarjetaRepo.update({ id, archivada: false }, { incidencia });
   }

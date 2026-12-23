@@ -7,7 +7,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
-import { UsuarioEntity } from '../database/entities';
+import { esDeTaller, puedeVerEn } from '../auth/permisos';
+import { TableroEntity, UsuarioEntity } from '../database/entities';
 import { claveProvisional } from '../common/clave-provisional';
 import { nuevoId } from '../common/nuevo-id';
 import { RolUsuario, Seccion, Usuario } from '../common/interfaces';
@@ -24,18 +25,31 @@ export class UsuariosService {
     return usuarios.map((u) => this.sanitize(u));
   }
 
-  /** Quienes pueden ver la sección: sus usuarios y los administradores generales. */
-  async findMencionables(seccion: Seccion): Promise<
-    Pick<UsuarioEntity, 'id' | 'nombre' | 'rol' | 'avatarColor'>[]
-  > {
-    return this.usuarioRepo.find({
-      select: { id: true, nombre: true, rol: true, avatarColor: true },
+  /**
+   * Quienes pueden ver la sección o, si se indica, ese tablero: sus usuarios y los
+   * administradores generales.
+   */
+  async findMencionables(
+    seccion: Seccion,
+    tableroId?: string,
+  ): Promise<Pick<UsuarioEntity, 'id' | 'nombre' | 'rol' | 'avatarColor'>[]> {
+    const usuarios = await this.usuarioRepo.find({
       where: [
         { estado: 'Activo', seccion },
         { estado: 'Activo', rol: 'Administrador general' },
       ],
       order: { nombre: 'ASC' },
     });
+    return usuarios
+      .filter(
+        (u) => tableroId === undefined || puedeVerEn(u, seccion, tableroId),
+      )
+      .map(({ id, nombre, rol, avatarColor }) => ({
+        id,
+        nombre,
+        rol,
+        avatarColor,
+      }));
   }
 
   async findActivosByIds(ids: string[]): Promise<UsuarioEntity[]> {
@@ -90,13 +104,15 @@ export class UsuariosService {
     );
 
     const rol = usuario.rol || 'Usuario de sección';
+    const seccion = this.seccionPara(rol, usuario.seccion);
     const nuevo = this.usuarioRepo.create({
       id: usuario.id || nuevoId('usr-'),
       nombre: usuario.nombre || '',
       email: (usuario.email || '').toLowerCase().trim(),
       password: hashedPassword,
       rol,
-      seccion: this.seccionPara(rol, usuario.seccion),
+      seccion,
+      tableroId: await this.tableroPara(rol, seccion, usuario.tableroId),
       estado: usuario.estado || 'Activo',
       avatarColor:
         usuario.avatarColor ||
@@ -136,6 +152,20 @@ export class UsuariosService {
       rol,
       usuario.seccion === undefined ? usuarioExistente.seccion : usuario.seccion,
     );
+    // Cambiar solo otros datos no obliga a elegir taller a quien se quedó sin él
+    if (
+      usuario.rol !== undefined ||
+      usuario.seccion !== undefined ||
+      usuario.tableroId !== undefined
+    ) {
+      datosActualizar.tableroId = await this.tableroPara(
+        rol,
+        datosActualizar.seccion,
+        usuario.tableroId === undefined
+          ? usuarioExistente.tableroId
+          : usuario.tableroId,
+      );
+    }
     const estado = usuario.estado ?? usuarioExistente.estado;
     if (rol !== 'Administrador general' || estado !== 'Activo') {
       await this.comprobarQuedaAdministrador(id);
@@ -219,6 +249,26 @@ export class UsuariosService {
       throw new BadRequestException(`El rol «${rol}» necesita una sección.`);
     }
     return seccion;
+  }
+
+  /** Los usuarios de renting son de un taller. */
+  private async tableroPara(
+    rol: RolUsuario,
+    seccion: Seccion | null,
+    tableroId?: string | null,
+  ): Promise<string | null> {
+    if (!esDeTaller({ rol, seccion })) return null;
+    const existe =
+      !!tableroId &&
+      (await this.usuarioRepo.manager.existsBy(TableroEntity, {
+        id: tableroId,
+        tipo: 'renting',
+        general: false,
+      }));
+    if (!existe) {
+      throw new BadRequestException('Elige el taller de este usuario.');
+    }
+    return tableroId;
   }
 
   /** Sin ningún administrador general activo nadie podría volver a dar permisos. */

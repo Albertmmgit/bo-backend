@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { puedeEditar, puedeVer } from '../auth/permisos';
+import { puedeEditar, puedeVerEn } from '../auth/permisos';
 import { Etiquetado, etiquetadosEn } from '../common/etiquetados';
 import { DIAS_PARADA } from '../common/plazos';
 import {
@@ -86,7 +86,7 @@ export class MiDiaService {
   /**
    * Lo pendiente de una persona: tarjetas asignadas e incidencias en las que está
    * etiquetada o cuya tarjeta tiene asignada. Un usuario de sección recibe todas las de su
-   * sección, porque puede resolver cualquiera. Con `equipo`, todo lo de las secciones que administra.
+   * sección (en renting, las de su taller), porque puede resolver cualquiera. Con `equipo`, todo lo de las secciones que administra.
    */
   async para(usuario: UsuarioEntity, equipo: boolean) {
     const [tarjetas, incidencias] = await Promise.all([
@@ -97,12 +97,12 @@ export class MiDiaService {
       tarjetas: tarjetas.filter((t) =>
         equipo
           ? puedeEditar(usuario, t.seccion)
-          : puedeVer(usuario, t.seccion) && t.asignadaA?.id === usuario.id,
+          : puedeVerEn(usuario, t.seccion, t.tableroId) && t.asignadaA?.id === usuario.id,
       ),
       incidencias: incidencias.filter((i) =>
         equipo
           ? puedeEditar(usuario, i.seccion)
-          : puedeVer(usuario, i.seccion) &&
+          : puedeVerEn(usuario, i.seccion, i.tableroId) &&
             (puedeEditar(usuario, i.seccion)
               ? responsablesDe(i).includes(usuario.id)
               : // Una vez avisada, solo le falta a backoffice cerrarla
@@ -117,7 +117,7 @@ export class MiDiaService {
    */
   async avisarResuelta(id: string, usuario: UsuarioEntity): Promise<void> {
     const inc = (await this.incidenciasPendientes()).find((i) => i.id === id);
-    if (!inc || !puedeVer(usuario, inc.seccion)) {
+    if (!inc || !puedeVerEn(usuario, inc.seccion, inc.tableroId)) {
       throw new NotFoundException('Incidencia pendiente no encontrada.');
     }
     const enGarantias = inc.seccion === 'garantias';
@@ -162,7 +162,10 @@ export class MiDiaService {
   private async aQuienAvisar(inc: IncidenciaPendiente, usuario: UsuarioEntity) {
     const etiquetadores = inc.etiquetados.flatMap((e) => e.por);
     const otros = (
-      await this.usuariosService.findMencionables(inc.seccion)
+      await this.usuariosService.findMencionables(
+        inc.seccion,
+        inc.tableroId,
+      )
     ).filter((u) => u.id !== usuario.id);
     const elegidos = otros.filter(
       (u) =>

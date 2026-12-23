@@ -21,6 +21,7 @@ import {
   PlantillaEntity,
   InformeDiarioEntity,
   InformeDiarioEnvioEntity,
+  IncidenciaEntity,
 } from './entities';
 import { DatabaseSeederService } from './database-seeder.service';
 
@@ -43,6 +44,7 @@ const entities = [
   PlantillaEntity,
   InformeDiarioEntity,
   InformeDiarioEnvioEntity,
+  IncidenciaEntity,
 ];
 
 @Module({

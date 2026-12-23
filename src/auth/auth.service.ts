@@ -113,6 +113,7 @@ export class AuthService {
       password: registerDto.password,
       rol: registerDto.rol || 'Usuario de sección',
       seccion: registerDto.seccion,
+      tableroId: registerDto.tableroId,
       estado: 'Activo',
       avatarColor: registerDto.avatarColor,
       debeCambiarPassword: true, // Siempre debe cambiarla en su primer inicio

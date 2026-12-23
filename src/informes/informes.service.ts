@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TablerosService } from '../tableros/tableros.service';
 import { ArchivadasService } from '../archivadas/archivadas.service';
-import { Tarjeta, TipoIncidencia } from '../common/interfaces';
+import { Tarjeta } from '../common/interfaces';
 
 export type ModuloFiltro = 'todos' | 'carroceria' | 'renting';
 
@@ -61,29 +61,27 @@ export class InformesService {
     return 'Carrocería';
   }
 
-  async getResumen(modulo: ModuloFiltro = 'todos') {
-    const tableros =
-      modulo === 'todos'
-        ? await this.tablerosService.findAll()
-        : await this.tablerosService.findAll(modulo);
+  private async tarjetasActivas(modulo: ModuloFiltro): Promise<Tarjeta[]> {
+    const tableros = await this.tablerosService.findAll(
+      modulo === 'todos' ? undefined : modulo,
+    );
+    return tableros.flatMap((tab) =>
+      tab.columnas.flatMap((col) =>
+        col.tarjetas
+          // El tablero general repite las de los talleres
+          .filter((t) => !tab.general || t.tableroId === tab.id)
+          .map((t) => ({
+            ...t,
+            origenTableroId: tab.id,
+            origenTableroNombre: tab.nombre,
+            origenColumnaNombre: col.nombre,
+          })),
+      ),
+    );
+  }
 
-    let tarjetasActivas: Tarjeta[] = [];
-    for (const tab of tableros) {
-      if (tab.columnas) {
-        for (const col of tab.columnas) {
-          if (col.tarjetas) {
-            for (const tar of col.tarjetas) {
-              tarjetasActivas.push({
-                ...tar,
-                origenTableroId: tab.id,
-                origenTableroNombre: tab.nombre,
-                origenColumnaNombre: col.nombre,
-              });
-            }
-          }
-        }
-      }
-    }
+  async getResumen(modulo: ModuloFiltro = 'todos') {
+    const tarjetasActivas = await this.tarjetasActivas(modulo);
 
     let archivadas = await this.archivadasService.findAll();
     if (modulo !== 'todos') {
@@ -212,28 +210,7 @@ export class InformesService {
   }
 
   async getIncidencias(modulo: ModuloFiltro = 'todos') {
-    const tableros =
-      modulo === 'todos'
-        ? await this.tablerosService.findAll()
-        : await this.tablerosService.findAll(modulo);
-
-    let tarjetasActivas: Tarjeta[] = [];
-    for (const tab of tableros) {
-      if (tab.columnas) {
-        for (const col of tab.columnas) {
-          if (col.tarjetas) {
-            for (const tar of col.tarjetas) {
-              tarjetasActivas.push({
-                ...tar,
-                origenTableroId: tab.id,
-                origenTableroNombre: tab.nombre,
-                origenColumnaNombre: col.nombre,
-              });
-            }
-          }
-        }
-      }
-    }
+    const tarjetasActivas = await this.tarjetasActivas(modulo);
 
     let archivadas = await this.archivadasService.findAll();
     if (modulo !== 'todos') {

@@ -7,6 +7,7 @@ import { ArchivadasModule } from './archivadas/archivadas.module';
 import { GarantiasModule } from './garantias/garantias.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { AuthModule } from './auth/auth.module';
+import { IncidenciasModule } from './incidencias/incidencias.module';
 import { InformesModule } from './informes/informes.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { MiDiaModule } from './mi-dia/mi-dia.module';
@@ -25,6 +26,7 @@ import { DatabaseModule } from './database/database.module';
     ArchivadasModule,
     GarantiasModule,
     UsuariosModule,
+    IncidenciasModule,
     InformesModule,
     NotificacionesModule,
     MiDiaModule,

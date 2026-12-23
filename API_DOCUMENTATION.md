@@ -148,7 +148,10 @@ Cada usuario tiene un rol y, salvo el administrador general, una sección (`rent
 | Asignar tarjetas y gestionar las automatizaciones de un tablero | Todas | Su sección | No |
 | Crear, modificar y eliminar tableros | Sí | No | No |
 | Cambiar el catálogo de etiquetas (es común a las secciones) | Sí | No | No |
+| Añadir, cambiar y eliminar las incidencias que se pueden anotar | Todas | Su sección | No |
 | Garantías: importar, editar y enviar expedientes, anotar y editar incidencias | Sí | Si su sección es Garantías | No |
+
+En **renting**, cada usuario de sección es de un taller (`tableroId`) y se aplica a él, no a la sección entera: solo ve su tablero (ni el general ni los de otros talleres), con sus incidencias y completadas, y además de comentar puede **crear, modificar y mover** sus tarjetas. No puede completarlas, eliminarlas, asignarlas ni cambiar columnas.
 | Informes (`/api/informes`) y usuarios | Sí | No | No |
 
 - `@Roles('Administrador general')`: `GET /api/auth/solo-admin`
@@ -160,14 +163,23 @@ Cada usuario tiene un rol y, salvo el administrador general, una sección (`rent
 
 Gestiona los tableros Kanban, sus columnas y tarjetas para **Carrocería** y **Renting**.
 
+### 2.0 Tablero general de renting
+El tablero con `general: true` devuelve las tarjetas de todos los talleres. No son copias: cada una está guardada solo en su taller y el general las reúne al leerlas, así que cualquier cambio se ve en los dos.
+
+- En él, cada tarjeta incluye `tableroId` y `tableroNombre`, los de su taller.
+- Todas las operaciones con tarjetas admiten el id del general y actúan sobre el taller de la tarjeta. Para crear hay que indicar `tableroId` en el cuerpo (`400` si falta). Al moverlas se puede usar el id de la columna del general o el de la del taller.
+- **Las columnas son comunes**: añadir, renombrar, ordenar o eliminar una en cualquiera de estos tableros lo hace en todos (`ColumnaEntity.comunId` las relaciona). No se puede eliminar si tiene tarjetas en algún taller (`409`).
+- Sus automatizaciones se aplican a las tarjetas de todos los talleres.
+- No se puede eliminar (`409`). Los tableros nuevos de renting se crean con sus columnas.
+
 ### 2.1 Tableros
 - `GET /api/tableros`: Lista los tableros a los que el usuario tiene acceso.
   - Query opcional: `?tipo=carroceria` o `?tipo=renting`.
 - `GET /api/tableros/buscar?q=...&tipo=...`: Búsqueda global de tarjetas por matrícula, título, descripción o etiquetas.
 - `GET /api/tableros/:id`: Detalle de un tablero por su identificador.
-- `POST /api/tableros`: Crear un tablero (`nombre`, `tipo`, `descripcion`, `icono`, `color`) con las columnas Pendiente, En proceso y Completado. El servidor asigna el id.
+- `POST /api/tableros`: Crear un tablero (`nombre`, `tipo`, `descripcion`, `icono`, `color`) con las columnas Pendiente, En proceso y Completado o, en renting, las del tablero general. El servidor asigna el id.
 - `PUT /api/tableros/:id`: Editar nombre, descripción, icono y color. No toca columnas ni tarjetas.
-- `DELETE /api/tableros/:id`: Eliminar un tablero completo.
+- `DELETE /api/tableros/:id`: Eliminar un tablero completo. Los usuarios de ese taller se quedan sin él hasta que se les asigne otro.
 
 Los datos se validan (`400` si no son correctos). Una columna o tarjeta que pertenece a otro tablero responde `404`, y un ID ya ocupado, `409`.
 
@@ -345,15 +357,26 @@ Cuerpo: `{ seccion, titulo, texto }`. El texto admite `{matricula}`, `{titulo}`,
 
 Gestiona las tarjetas archivadas tras marcar el check redondo.
 
-- `GET /api/archivadas`: Lista todas las tarjetas archivadas (soporta `?tableroId=...`).
+- `GET /api/archivadas`: Lista todas las tarjetas archivadas (soporta `?tableroId=...`; con el general, las de todos los talleres).
 - `POST /api/archivadas/archivar`: Archiva la tarjeta tal como está guardada y la devuelve. `404` si ya no está en el tablero.
   - Body: `{ "tableroId": "1", "tarjetaId": "t-1" }`
-- `POST /api/archivadas/:id/restaurar`: Restaura la tarjeta al tablero y columna de origen.
+- `POST /api/archivadas/:id/restaurar`: Restaura la tarjeta en ese tablero, en su columna de origen. Con el general, en su taller.
   - Body: `{ "tableroId": "1" }`
 - `PATCH /api/archivadas/:id/pago`: Marca o desmarca como pagada (`{ "pagada": true }`). Guarda la fecha y quién lo hizo.
 - `DELETE /api/archivadas/:id`: Eliminación definitiva del archivo.
 
 ---
+
+## Incidencias de cada sección (`/api/incidencias`)
+
+Incidencias que se pueden anotar en cada sección. Cada una tiene `id`, `descripcion` (100 caracteres como máximo) y `seccion` (`renting`, `carroceria` o `garantias`).
+
+- `GET /api/incidencias?seccion=renting`: Las de la sección, para quien tenga acceso a ella.
+- `POST /api/incidencias`: Crea una (`{ "descripcion": "Permiso caducado", "seccion": "renting" }`). La pantalla envía la sección del módulo en el que se crea. Devuelve 409 si ya existe en esa sección, sin distinguir mayúsculas ni acentos.
+- `PUT /api/incidencias/:id`: Cambia la `descripcion`, también en las tarjetas, el seguimiento, las garantías y las automatizaciones de la sección que la tengan. La sección no se puede cambiar.
+- `DELETE /api/incidencias/:id`: La elimina. Lo que ya esté anotado conserva su descripción. Devuelve 409 si la usa una automatización.
+
+Crear, cambiar y eliminar es para los administradores de la sección y los administradores generales. Al anotar una incidencia en una tarjeta o un expediente, la API devuelve 400 si no es de su sección.
 
 ## Seguimiento de incidencias de tarjetas (`/api/incidencias-tarjeta`)
 
@@ -402,7 +425,7 @@ El texto no se puede repetir (`409`) ni quedar vacío, y el color debe ser hexad
 - `GET /api/usuarios/:id`: Obtener el detalle de un usuario específico.
 - `POST /api/usuarios`: Crear usuario. Sin `password` la respuesta incluye `passwordProvisional`, que tendrá que cambiar al entrar y no se puede volver a consultar.
 - `POST /api/usuarios/:id/password-provisional`: Contraseña nueva para quien ha perdido la suya. Devuelve `{ passwordProvisional }` y cierra sus sesiones.
-- `PUT /api/usuarios/:id`: Modificar campos del usuario (nombre, rol, sección, contraseña). Siempre debe quedar un administrador general activo (`409`).
+- `PUT /api/usuarios/:id`: Modificar campos del usuario (nombre, rol, sección, taller, contraseña). `tableroId` es obligatorio en los usuarios de sección de renting. Siempre debe quedar un administrador general activo (`409`).
 - `PATCH /api/usuarios/:id/toggle-estado`: Alternar rápidamente el estado entre `Activo` e `Inactivo`.
 - `DELETE /api/usuarios/:id`: Eliminar usuario del sistema.
 
@@ -449,7 +472,7 @@ Se crea una notificación de tipo `tarea` al asignarla, al completarla o reabrir
 
 ### Usuarios mencionables y notificaciones (cualquier rol autenticado)
 
-- `GET /api/usuarios/mencionables?seccion=...`: Usuarios activos con acceso a esa sección (id, nombre, rol y color), sin email.
+- `GET /api/usuarios/mencionables?seccion=...`: Usuarios activos con acceso a esa sección o, con `&tableroId=...`, a ese tablero (id, nombre, rol y color), sin email.
 - `GET /api/notificaciones`: Últimas 30 notificaciones propias y total sin leer.
 - `GET /api/notificaciones/config`: Indica si el envío de email está configurado.
 - `PATCH /api/notificaciones/:id/leida`: Marca una notificación propia como leída.
@@ -477,6 +500,7 @@ export interface Usuario {
   password?: string;
   rol: RolUsuario;
   seccion?: Seccion | null; // vacía en el administrador general
+  tableroId?: string | null; // taller de los usuarios de renting
   estado: 'Activo' | 'Inactivo';
   avatarColor: string;
   ultimoAcceso: string;
@@ -494,6 +518,7 @@ export interface Tablero {
   colorDark: string;
   icono: string;
   tipo?: 'carroceria' | 'renting';
+  general?: boolean; // reúne las tarjetas de los talleres
   columnas: Columna[];
 }
 
@@ -517,6 +542,8 @@ export interface Tarjeta {
   comentarios: Comentario[];
   fechaLimite?: string | null;
   asignadoA?: { id: string; nombre: string; iniciales: string; colorAvatar: string } | null;
+  tableroId?: string; // solo en el tablero general: el taller
+  tableroNombre?: string;
 }
 ```
 
@@ -535,6 +562,7 @@ La API cuenta con una capa de persistencia relacional completa mediante **TypeOR
   - `ComentarioEntity` (`comentarios`): Comentarios con autor, fecha e iniciales asociados a la tarjeta.
   - `AutomatizacionEntity` (`automatizaciones`), `AutomatizacionAplicadaEntity` (`automatizaciones_aplicadas`) e `HistorialTarjetaEntity` (`historial_tarjetas`): Reglas de cada tablero e historial de cada tarjeta.
   - `EtiquetaEntity` (`etiquetas`): Catálogo de etiquetas disponibles.
+  - `IncidenciaEntity` (`incidencias`): Incidencias que se pueden anotar en cada sección (`descripcion` y `seccion`).
   - `ExpedienteGarantiaEntity` (`expedientes_garantia`): Registro integral de garantías mecánicas y de chapa/pintura.
 - **Auto-Seeder (`DatabaseSeederService`):**
   Al arrancar la aplicación (`onApplicationBootstrap`) con `NODE_ENV=development`, si las tablas están vacías, se pueblan automáticamente los 5 usuarios demo, tableros de Carrocería y Renting, tarjetas de ejemplo, etiquetas y 10 expedientes de garantía reales. Los cambios de datos que se aplican una sola vez (`actualizarDatos`) se controlan con `PRAGMA user_version`.
@@ -543,7 +571,30 @@ La API cuenta con una capa de persistencia relacional completa mediante **TypeOR
 
 ## 🌍 Publicar en internet
 
-El front va en Netlify (`netlify.toml`) y el backend en un servidor con disco permanente, porque la base de datos es un archivo. `backend/render.yaml` lo prepara para Render.
+El front va en Netlify (`netlify.toml`) y el backend en Render. La base de datos es un archivo.
+
+### Versión de pruebas (gratis)
+
+`backend/render.yaml` usa el plan gratuito de Render, que no tiene disco: el servidor se duerme tras 15 minutos sin uso y, cada vez que arranca, **los datos vuelven a los de ejemplo**. Las pantallas lo avisan. Mientras alguien tenga la aplicación abierta no se duerme.
+
+Con `MODO_PRUEBAS=true` y la base vacía se crean los datos de ejemplo y estos usuarios, todos con la contraseña de `CLAVE_PRUEBAS`. Si ya hay usuarios no se toca nada.
+
+| Correo | Rol |
+| :--- | :--- |
+| `alberto@concesionario.com` | Administrador general |
+| `marta.vidal@renting.com` | Administrador de sección · Rentings |
+| `laura.gomez@renting.com` | Usuario de Rentings · Taller 1 |
+| `pablo.serra@renting.com` | Usuario de Rentings · Taller 2 |
+| `carlos.ruiz@taller.com` | Administrador de sección · Carrocería |
+| `maria.lopez@taller.com` | Usuario de Carrocería |
+| `elena.ortiz@garantias.com` | Administrador de sección · Garantías |
+
+1. **Render:** *New > Blueprint*, elegir el repositorio del backend y rellenar `CLAVE_PRUEBAS` (12 caracteres como mínimo, que no se use en otro sitio) y `ALLOWED_ORIGINS` y `APP_URL` (la dirección de la web en Netlify, con `https://`).
+2. **Netlify:** crear la variable `API_URL` con la dirección que da Render y volver a publicar.
+
+### Versión definitiva
+
+Usar `backend/render.produccion.yaml` (al crear el Blueprint, en *Blueprint Path*) y quitar `MODO_PRUEBAS` de `netlify.toml`.
 
 Con `NODE_ENV=production` el servidor no crea datos de ejemplo, desactiva el usuario demo, anula las contraseñas de ejemplo que sigan puestas y, si nadie puede administrar todavía, prepara el administrador de `ADMIN_EMAIL` y `ADMIN_PASSWORD` (12 caracteres como mínimo; tendrá que cambiarla al entrar).
 

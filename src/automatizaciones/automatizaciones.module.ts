@@ -8,6 +8,7 @@ import {
   TableroEntity,
   TarjetaEntity,
 } from '../database/entities';
+import { IncidenciasModule } from '../incidencias/incidencias.module';
 import { TareasModule } from '../tareas/tareas.module';
 import { TarjetasModule } from '../tarjetas/tarjetas.module';
 import { AutomatizacionesController } from './automatizaciones.controller';
@@ -24,6 +25,7 @@ import { MotorReglasService } from './motor-reglas.service';
       EtiquetaEntity,
       TarjetaEntity,
     ]),
+    IncidenciasModule,
     TarjetasModule,
     TareasModule,
   ],

@@ -24,6 +24,10 @@ export class TableroEntity {
   @Column({ type: 'varchar', length: 20, default: 'carroceria' })
   tipo: 'carroceria' | 'renting';
 
+  /** Muestra las tarjetas de todos los tableros de su sección, que siguen estando en el suyo. */
+  @Column({ type: 'boolean', default: false })
+  general: boolean;
+
   @OneToMany(() => ColumnaEntity, (columna) => columna.tablero, {
     cascade: true,
     eager: true,

@@ -16,7 +16,7 @@ import { UsuariosService } from './usuarios.service';
 import { ActualizarUsuarioDto, CrearUsuarioDto } from './usuario.dto';
 import { SECCIONES, Seccion } from '../common/interfaces';
 import { UsuarioEntity } from '../database/entities';
-import { exigirVer } from '../auth/permisos';
+import { esDeTaller, exigirVer } from '../auth/permisos';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -39,9 +39,13 @@ export class UsuariosController {
   async findMencionables(
     @Query('seccion', new ParseEnumPipe(SECCIONES)) seccion: Seccion,
     @CurrentUser() usuario: UsuarioEntity,
+    @Query('tableroId') tableroId?: string,
   ) {
     exigirVer(usuario, seccion);
-    return this.usuariosService.findMencionables(seccion);
+    return this.usuariosService.findMencionables(
+      seccion,
+      esDeTaller(usuario) ? (usuario.tableroId ?? '') : tableroId,
+    );
   }
 
   @Get(':id')

@@ -5,17 +5,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import {
   TableroEntity,
   ColumnaEntity,
   TarjetaEntity,
+  UsuarioEntity,
 } from '../database/entities';
 import { nuevoId } from '../common/nuevo-id';
 import { hoy, sumarDias } from '../common/fechas';
+import { seccionDeTablero } from '../auth/permisos';
 import { DIAS_TARJETA } from '../common/plazos';
 import {
   Seccion,
+  SIN_INCIDENCIA,
   Tablero,
   Tarjeta,
 } from '../common/interfaces';
@@ -37,6 +40,7 @@ import {
   AutorComentario,
   ComentariosService,
 } from '../comentarios/comentarios.service';
+import { CatalogoIncidenciasService } from '../incidencias/incidencias.service';
 import { IncidenciasTarjetaService } from './incidencias-tarjeta.service';
 import { CrearComentarioDto } from '../comentarios/dto/crear-comentario.dto';
 
@@ -45,6 +49,26 @@ const COLUMNAS_INICIALES = [
   { nombre: 'En proceso', color: '#f59e0b' },
   { nombre: 'Completado', color: '#10b981' },
 ];
+
+/** Pone en las columnas del tablero general las tarjetas de los demás, sin copiarlas. */
+const reunirTarjetas = (general: TableroEntity, tableros: TableroEntity[]) => {
+  if (!general.columnas.length) return;
+  const porId = new Map(general.columnas.map((c) => [c.id, c]));
+  for (const columna of general.columnas) {
+    columna.tarjetas = conTablero(columna.tarjetas, general);
+  }
+  for (const tablero of tableros) {
+    if (tablero.general || tablero.tipo !== general.tipo) continue;
+    for (const { comunId, tarjetas } of tablero.columnas) {
+      const columna = porId.get(comunId ?? '') ?? general.columnas[0];
+      columna.tarjetas.push(...conTablero(tarjetas, tablero));
+    }
+  }
+  ordenarTarjetas(general);
+};
+
+const conTablero = (tarjetas: TarjetaEntity[], { id, nombre }: TableroEntity) =>
+  tarjetas.map((t) => ({ ...t, tableroId: id, tableroNombre: nombre }));
 
 /**
  * Las más antiguas arriba y las nuevas abajo. Se comparan las fechas ya leídas porque las
@@ -71,13 +95,26 @@ export class TablerosService {
     private readonly tarjetaRepo: Repository<TarjetaEntity>,
     private readonly comentariosService: ComentariosService,
     private readonly incidenciasService: IncidenciasTarjetaService,
+    private readonly catalogoIncidencias: CatalogoIncidenciasService,
     private readonly asignacionService: AsignacionService,
     private readonly historialService: HistorialService,
     private readonly estanciasService: EstanciasService,
     private readonly motorReglas: MotorReglasService,
   ) {}
 
-  async findAll(tipo?: Seccion): Promise<Tablero[]> {
+  /** Con `soloId`, únicamente ese tablero, si existe. */
+  async findAll(tipo?: Seccion, soloId?: string): Promise<Tablero[]> {
+    const tableros = await this.cargar(tipo, soloId);
+    for (const tablero of tableros) {
+      if (tablero.general) reunirTarjetas(tablero, tableros);
+    }
+    return tableros as any;
+  }
+
+  private async cargar(
+    tipo?: Seccion,
+    soloId?: string,
+  ): Promise<TableroEntity[]> {
     const query = this.tableroRepo
       .createQueryBuilder('tablero')
       .leftJoinAndSelect('tablero.columnas', 'columna')
@@ -88,41 +125,38 @@ export class TablerosService {
         { archivada: false },
       )
       .leftJoinAndSelect('tarjeta.comentarios', 'comentario')
-      // Orden de creación: los primeros tableros tienen ids cortos y el resto, la fecha
-      .orderBy('LENGTH(tablero.id)', 'ASC')
+      // El general primero y el resto por orden de creación: los primeros tienen ids cortos
+      // y los demás, la fecha
+      .orderBy('tablero.general', 'DESC')
+      .addOrderBy('LENGTH(tablero.id)', 'ASC')
       .addOrderBy('tablero.id', 'ASC')
       .addOrderBy('columna.orden', 'ASC');
 
     if (tipo) {
-      query.where('tablero.tipo = :tipo', { tipo });
+      query.andWhere('tablero.tipo = :tipo', { tipo });
+    }
+    if (soloId !== undefined) {
+      query.andWhere('tablero.id = :soloId', { soloId });
     }
 
     const tableros = await query.getMany();
     tableros.forEach(ordenarTarjetas);
-    return tableros as any;
+    return tableros;
   }
 
   async findById(id: string): Promise<Tablero> {
-    const tablero = await this.tableroRepo
-      .createQueryBuilder('tablero')
-      .leftJoinAndSelect('tablero.columnas', 'columna')
-      .leftJoinAndSelect(
-        'columna.tarjetas',
-        'tarjeta',
-        'tarjeta.archivada = :archivada',
-        { archivada: false },
-      )
-      .leftJoinAndSelect('tarjeta.comentarios', 'comentario')
-      .where('tablero.id = :id', { id })
-      .orderBy('columna.orden', 'ASC')
-      .getOne();
-
+    const [tablero] = await this.cargar(undefined, id);
     if (!tablero) {
       throw new NotFoundException(`Tablero con ID ${id} no encontrado`);
     }
-
-    ordenarTarjetas(tablero);
+    if (tablero.general) {
+      reunirTarjetas(tablero, await this.cargar(tablero.tipo));
+    }
     return tablero as any;
+  }
+
+  esGeneral(id: string): Promise<boolean> {
+    return this.tableroRepo.existsBy({ id, general: true });
   }
 
   async update(id: string, datos: ActualizarTableroDto): Promise<Tablero> {
@@ -154,8 +188,16 @@ export class TablerosService {
         tipo: datos.tipo,
       }),
     );
+    const comunes = await this.columnaRepo.find({
+      where: { tablero: { general: true, tipo: datos.tipo } },
+      order: { orden: 'ASC' },
+      loadEagerRelations: false,
+    });
+    const columnas = comunes.length
+      ? comunes.map((c) => ({ nombre: c.nombre, color: c.color, comunId: c.id }))
+      : COLUMNAS_INICIALES;
     await this.columnaRepo.save(
-      COLUMNAS_INICIALES.map((columna, orden) =>
+      columnas.map((columna, orden) =>
         this.columnaRepo.create({
           ...columna,
           id: `col-${id}-${orden}`,
@@ -168,31 +210,98 @@ export class TablerosService {
   }
 
   async delete(id: string): Promise<{ success: boolean }> {
+    if (await this.esGeneral(id)) {
+      throw new ConflictException('El tablero general no se puede eliminar.');
+    }
     const res = await this.tableroRepo.delete(id);
     if (!res.affected) {
       throw new NotFoundException(`Tablero con ID ${id} no encontrado`);
     }
+    // Sus usuarios se quedan sin taller hasta que se les asigne otro
+    await this.tableroRepo.manager.update(
+      UsuarioEntity,
+      { tableroId: id },
+      { tableroId: null },
+    );
     return { success: true };
   }
 
   // --- COLUMNAS ---
+  // Las del tablero general son comunes: un cambio en uno de sus tableros vale para todos.
+
+  /** Los tableros que comparten columnas con este, con el general el primero. */
+  private async conColumnasComunes(id: string): Promise<TableroEntity[]> {
+    const tablero = await this.tableroRepo.findOne({
+      where: { id },
+      loadEagerRelations: false,
+    });
+    if (!tablero) {
+      throw new NotFoundException(`Tablero con ID ${id} no encontrado`);
+    }
+    const deLaSeccion = await this.tableroRepo.find({
+      where: { tipo: tablero.tipo },
+      order: { general: 'DESC' },
+      loadEagerRelations: false,
+    });
+    return deLaSeccion[0].general ? deLaSeccion : [tablero];
+  }
+
+  /** La columna y las que le corresponden en los demás tableros. */
+  private async comunesCon(columna: ColumnaEntity): Promise<ColumnaEntity[]> {
+    const id = columna.comunId ?? columna.id;
+    return this.columnaRepo.find({
+      where: [{ id }, { comunId: id }],
+      loadEagerRelations: false,
+    });
+  }
+
+  private async buscarColumna(
+    tableroId: string,
+    id: string,
+  ): Promise<ColumnaEntity> {
+    const columna = await this.columnaRepo.findOne({
+      where: { id, tablero: { id: tableroId } },
+      loadEagerRelations: false,
+    });
+    if (!columna) throw new NotFoundException(`Columna ${id} no encontrada`);
+    return columna;
+  }
 
   async addColumn(tableroId: string, columna: ColumnaDto): Promise<Tablero> {
-    const tablero = await this.findById(tableroId);
-    if (columna.id) await this.comprobarColumna(tableroId, columna.id);
-    // Tras la última, no según cuántas hay: al borrar una intermedia quedan huecos
-    const ultima = await this.columnaRepo.maximum('orden', {
-      tablero: { id: tableroId },
-    });
+    const tableros = await this.conColumnasComunes(tableroId);
+    if (columna.id) {
+      const existe = await this.columnaRepo.findOne({
+        where: { id: columna.id },
+        relations: { tablero: true },
+        loadEagerRelations: false,
+      });
+      if (existe && existe.tablero?.id !== tableroId) {
+        throw new NotFoundException(
+          `La columna ${columna.id} no pertenece al tablero ${tableroId}`,
+        );
+      }
+      // Repetir la petición no crea otra
+      if (existe) return this.findById(tableroId);
+    }
 
-    const nueva = this.columnaRepo.create({
-      id: columna.id || nuevoId('col-'),
-      nombre: columna.nombre,
-      color: columna.color || '#64748b',
-      orden: (ultima ?? -1) + 1,
-      tablero: tablero as any,
-    });
-    await this.columnaRepo.save(nueva);
+    const nuevas: ColumnaEntity[] = [];
+    for (const tablero of tableros) {
+      // Tras la última, no según cuántas hay: al borrar una intermedia quedan huecos
+      const ultima = await this.columnaRepo.maximum('orden', {
+        tablero: { id: tablero.id },
+      });
+      nuevas.push(
+        this.columnaRepo.create({
+          id: (tablero.id === tableroId && columna.id) || nuevoId('col-'),
+          nombre: columna.nombre,
+          color: columna.color || '#64748b',
+          orden: (ultima ?? -1) + 1,
+          comunId: tablero.general ? null : nuevas[0]?.id,
+          tablero,
+        }),
+      );
+    }
+    await this.columnaRepo.save(nuevas);
     return this.findById(tableroId);
   }
 
@@ -201,15 +310,14 @@ export class TablerosService {
     columnaId: string,
     datos: ActualizarColumnaDto,
   ): Promise<Tablero> {
-    const col = await this.columnaRepo.findOne({
-      where: { id: columnaId, tablero: { id: tableroId } },
-    });
-    if (!col) {
-      throw new NotFoundException(`Columna ${columnaId} no encontrada`);
+    const columnas = await this.comunesCon(
+      await this.buscarColumna(tableroId, columnaId),
+    );
+    for (const columna of columnas) {
+      if (datos.nombre) columna.nombre = datos.nombre;
+      if (datos.color) columna.color = datos.color;
     }
-    if (datos.nombre) col.nombre = datos.nombre;
-    if (datos.color) col.color = datos.color;
-    await this.columnaRepo.save(col);
+    await this.columnaRepo.save(columnas);
     return this.findById(tableroId);
   }
 
@@ -223,15 +331,32 @@ export class TablerosService {
         'Las columnas del tablero han cambiado. Recarga la página.',
       );
     }
+    const cambiadas: ColumnaEntity[] = [];
     for (const [orden, id] of ids.entries()) {
-      await this.columnaRepo.update(id, { orden });
+      const comunes = await this.comunesCon(
+        await this.buscarColumna(tableroId, id),
+      );
+      cambiadas.push(...comunes.map((c) => Object.assign(c, { orden })));
     }
+    await this.columnaRepo.save(cambiadas);
     return this.findById(tableroId);
   }
 
   async deleteColumn(tableroId: string, columnaId: string): Promise<Tablero> {
-    await this.comprobarColumna(tableroId, columnaId);
-    await this.columnaRepo.delete(columnaId);
+    const columnas = await this.comunesCon(
+      await this.buscarColumna(tableroId, columnaId),
+    );
+    const ids = columnas.map((c) => c.id);
+    // Quien la elimina puede no estar viendo las tarjetas de los demás talleres
+    if (ids.length > 1) {
+      const tarjetas = await this.tarjetaRepo.countBy({ columna: { id: In(ids) } });
+      if (tarjetas) {
+        throw new ConflictException(
+          `No se ha eliminado la columna: es común a todos los talleres y tiene ${tarjetas === 1 ? 'una tarjeta' : `${tarjetas} tarjetas`} entre todos. Muévelas antes.`,
+        );
+      }
+    }
+    await this.columnaRepo.delete(ids);
     return this.findById(tableroId);
   }
 
@@ -243,13 +368,13 @@ export class TablerosService {
     tarjeta: TarjetaDto,
     usuario: Autor,
   ): Promise<Tablero> {
-    const columna = await this.columnaRepo.findOne({
-      where: { id: columnaId, tablero: { id: tableroId } },
-      loadEagerRelations: false,
-    });
-    if (!columna) {
-      throw new NotFoundException(`Columna ${columnaId} no encontrada`);
+    const taller = (await this.esGeneral(tableroId))
+      ? tarjeta.tableroId
+      : tableroId;
+    if (!taller || (await this.esGeneral(taller))) {
+      throw new BadRequestException('Elige en qué taller se crea la tarjeta.');
     }
+    const columna = await this.columnaDestino(taller, columnaId);
 
     // Repetir la petición no molesta, pero no se puede ocupar el id de otra tarjeta
     if (
@@ -258,12 +383,13 @@ export class TablerosService {
       !(await this.tarjetaRepo.existsBy({
         id: tarjeta.id,
         archivada: false,
-        columna: { id: columnaId },
+        columna: { id: columna.id },
       }))
     ) {
       throw new ConflictException(`Ya existe una tarjeta con ID ${tarjeta.id}`);
     }
 
+    await this.comprobarIncidencia(taller, tarjeta.incidencia);
     const nueva = this.tarjetaRepo.create({
       id: tarjeta.id || nuevoId('t-'),
       titulo: tarjeta.titulo,
@@ -291,7 +417,7 @@ export class TablerosService {
     await this.incidenciasService.registrarCambio(
       nueva,
       undefined,
-      tableroId,
+      taller,
       usuario.nombre,
     );
     await this.historialService.anotar(
@@ -312,7 +438,7 @@ export class TablerosService {
     tarjeta: ActualizarTarjetaDto & { id: string },
     usuario: Autor,
   ): Promise<Tablero> {
-    await this.comprobarTarjeta(tableroId, tarjeta.id);
+    const suTablero = await this.tableroDe(tableroId, tarjeta.id);
     const existe = await this.tarjetaRepo.findOne({
       where: { id: tarjeta.id },
       // Sin cargar comentarios: al guardar podría desvincular uno recién añadido
@@ -323,6 +449,9 @@ export class TablerosService {
     }
 
     const incidenciaAnterior = existe.incidencia;
+    if (tarjeta.incidencia !== incidenciaAnterior) {
+      await this.comprobarIncidencia(suTablero, tarjeta.incidencia);
+    }
     existe.titulo = tarjeta.titulo || existe.titulo;
     existe.descripcion = tarjeta.descripcion !== undefined ? tarjeta.descripcion : existe.descripcion;
     existe.descripcionDetalle =
@@ -343,7 +472,7 @@ export class TablerosService {
     await this.incidenciasService.registrarCambio(
       existe,
       incidenciaAnterior,
-      tableroId,
+      suTablero,
       usuario.nombre,
     );
     if (
@@ -355,43 +484,67 @@ export class TablerosService {
     return this.findById(tableroId);
   }
 
-  /** Rechaza la operación si la tarjeta existe pero es de otro tablero. */
-  async comprobarTarjeta(tableroId: string, tarjetaId: string): Promise<void> {
+  private async comprobarIncidencia(
+    tableroId: string,
+    incidencia = SIN_INCIDENCIA,
+  ): Promise<void> {
+    if (!incidencia || incidencia === SIN_INCIDENCIA) return;
+    await this.catalogoIncidencias.comprobar(
+      seccionDeTablero(tableroId),
+      incidencia,
+    );
+  }
+
+  /**
+   * Tablero donde está la tarjeta. El general sirve para trabajar con las de cualquiera de
+   * su sección; con los demás, se rechaza la operación si la tarjeta es de otro.
+   */
+  async tableroDe(tableroId: string, tarjetaId: string): Promise<string> {
     const tarjeta = await this.tarjetaRepo
       .createQueryBuilder('tarjeta')
       .leftJoinAndSelect('tarjeta.columna', 'columna')
       .leftJoinAndSelect('columna.tablero', 'tablero')
       .where('tarjeta.id = :tarjetaId', { tarjetaId })
       .getOne();
-    if (!tarjeta) return;
+    if (!tarjeta) return tableroId;
 
-    const suTablero = tarjeta.columna?.tablero?.id ?? tarjeta.origenTableroId;
-    if (suTablero !== tableroId) {
+    const suTablero =
+      tarjeta.columna?.tablero?.id ?? tarjeta.origenTableroId ?? '';
+    if (
+      suTablero !== tableroId &&
+      !(await this.tableroRepo.existsBy({
+        id: tableroId,
+        general: true,
+        tipo: seccionDeTablero(suTablero),
+      }))
+    ) {
       throw new NotFoundException(
         `La tarjeta ${tarjetaId} no pertenece al tablero ${tableroId}`,
       );
     }
+    return suTablero;
   }
 
-  /** Rechaza la operación si la columna existe pero es de otro tablero. */
-  private async comprobarColumna(
+  /** Columna de ese tablero, indicada con su id o con el de la del tablero general. */
+  private async columnaDestino(
     tableroId: string,
     columnaId: string,
-  ): Promise<void> {
+  ): Promise<ColumnaEntity> {
     const columna = await this.columnaRepo.findOne({
-      where: { id: columnaId },
-      relations: { tablero: true },
+      where: [
+        { id: columnaId, tablero: { id: tableroId } },
+        { comunId: columnaId, tablero: { id: tableroId } },
+      ],
       loadEagerRelations: false,
     });
-    if (columna && columna.tablero?.id !== tableroId) {
-      throw new NotFoundException(
-        `La columna ${columnaId} no pertenece al tablero ${tableroId}`,
-      );
+    if (!columna) {
+      throw new NotFoundException(`Columna ${columnaId} no encontrada`);
     }
+    return columna;
   }
 
   async deleteCard(tableroId: string, tarjetaId: string): Promise<Tablero> {
-    await this.comprobarTarjeta(tableroId, tarjetaId);
+    await this.tableroDe(tableroId, tarjetaId);
     await this.tarjetaRepo.delete(tarjetaId);
     return this.findById(tableroId);
   }
@@ -403,11 +556,12 @@ export class TablerosService {
     usuarioId: string | null,
     autor: Autor,
   ): Promise<Tablero> {
+    const suTablero = await this.tableroDe(tableroId, tarjetaId);
     const tarjeta = await this.tarjetaRepo.findOne({
       where: {
         id: tarjetaId,
         archivada: false,
-        columna: { tablero: { id: tableroId } },
+        columna: { tablero: { id: suTablero } },
       },
       relations: { columna: { tablero: true } },
       loadEagerRelations: false,
@@ -422,7 +576,11 @@ export class TablerosService {
     const persona =
       usuarioId === null
         ? null
-        : await this.asignacionService.exigirAsignable(usuarioId, tablero.tipo);
+        : await this.asignacionService.exigirAsignable(
+            usuarioId,
+            tablero.tipo,
+            tablero.id,
+          );
     await this.tarjetaRepo.update(tarjetaId, {
       asignadoA: persona && this.asignacionService.datosDe(persona),
       fechaActividad: new Date(),
@@ -448,7 +606,7 @@ export class TablerosService {
   }
 
   async historial(tableroId: string, tarjetaId: string) {
-    await this.comprobarTarjeta(tableroId, tarjetaId);
+    await this.tableroDe(tableroId, tarjetaId);
     return this.historialService.listar(tarjetaId);
   }
 
@@ -458,11 +616,12 @@ export class TablerosService {
     destinoColumnaId: string,
     usuario: Autor,
   ): Promise<Tablero> {
+    const suTablero = await this.tableroDe(tableroId, tarjetaId);
     const tarjeta = await this.tarjetaRepo.findOne({
       where: {
         id: tarjetaId,
         archivada: false,
-        columna: { tablero: { id: tableroId } },
+        columna: { tablero: { id: suTablero } },
       },
       relations: { columna: true },
       loadEagerRelations: false,
@@ -471,18 +630,12 @@ export class TablerosService {
       throw new NotFoundException(`Tarjeta ${tarjetaId} no encontrada`);
     }
 
-    const destino = await this.columnaRepo.findOne({
-      where: { id: destinoColumnaId, tablero: { id: tableroId } },
-      loadEagerRelations: false,
-    });
-    if (!destino) {
-      throw new NotFoundException(`Columna destino ${destinoColumnaId} no encontrada`);
-    }
+    const destino = await this.columnaDestino(suTablero, destinoColumnaId);
 
     const origen = tarjeta.columna!;
     const cambiaColumna = origen.id !== destino.id;
     await this.tarjetaRepo.update(tarjetaId, {
-      columna: { id: destinoColumnaId },
+      columna: { id: destino.id },
       fechaActividad: new Date(),
     });
 
@@ -504,17 +657,22 @@ export class TablerosService {
     dto: CrearComentarioDto,
     autor: AutorComentario,
   ): Promise<Tarjeta> {
+    const suTablero = await this.tableroDe(tableroId, tarjetaId);
     const tarjeta = await this.tarjetaRepo
       .createQueryBuilder('tarjeta')
-      .innerJoinAndSelect('tarjeta.columna', 'columna')
-      .innerJoinAndSelect('columna.tablero', 'tablero')
+      .leftJoinAndSelect('tarjeta.columna', 'columna')
+      .leftJoinAndSelect('columna.tablero', 'tablero')
       .where('tarjeta.id = :tarjetaId', { tarjetaId })
-      .andWhere('tablero.id = :tableroId', { tableroId })
       .getOne();
     if (!tarjeta) {
       throw new NotFoundException(`Tarjeta ${tarjetaId} no encontrada`);
     }
-    const tablero = tarjeta.columna!.tablero;
+    // Una completada ya no está en ninguna columna
+    const tablero = tarjeta.columna?.tablero ?? {
+      id: suTablero,
+      nombre: tarjeta.origenTableroNombre ?? '',
+      tipo: seccionDeTablero(suTablero),
+    };
 
     await this.comentariosService.crear(dto, autor, {
       relacion: { tarjeta: { id: tarjetaId } },

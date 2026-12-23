@@ -14,7 +14,8 @@ import {
   IncidenciaTarjetaEntity,
 } from './entities';
 import { claveProvisional } from '../common/clave-provisional';
-import { enDesarrollo } from '../common/entorno';
+import { enDesarrollo, enPruebas } from '../common/entorno';
+import { Seccion } from '../common/interfaces';
 import { hoy, sumarDias } from '../common/fechas';
 import { nuevoId } from '../common/nuevo-id';
 import { TABLEROS_EJEMPLO } from './tableros-ejemplo';
@@ -22,6 +23,7 @@ import { TABLEROS_EJEMPLO } from './tableros-ejemplo';
 @Injectable()
 export class DatabaseSeederService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DatabaseSeederService.name);
+  private conEjemplos = enDesarrollo();
 
   constructor(
     @InjectRepository(UsuarioEntity)
@@ -45,19 +47,34 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
-    if (enDesarrollo()) {
+    // En pruebas, solo si está vacía: nunca se mezclan ejemplos con datos que ya existan
+    const estrenarPruebas =
+      !enDesarrollo() && enPruebas() && !(await this.usuarioRepo.count());
+    const clave = process.env.CLAVE_PRUEBAS ?? '';
+    if (estrenarPruebas) {
+      if (clave.length < 12) {
+        throw new Error(
+          'Indica CLAVE_PRUEBAS (12 caracteres como mínimo): la contraseña de los usuarios de prueba.',
+        );
+      }
+      this.conEjemplos = true;
+    }
+
+    if (this.conEjemplos) {
       await this.seedUsuarios();
       await this.seedEtiquetas();
       await this.seedTableros();
     }
     await this.actualizarDatos();
     await this.prepararUsuarioDemo();
-    if (enDesarrollo()) {
+    if (estrenarPruebas) await this.prepararUsuariosDePrueba(clave);
+    if (this.conEjemplos) {
       await this.seedArchivadas();
       await this.seedGarantias();
       await this.seedRegistroGarantias();
       await this.seedIncidenciasGarantias();
-    } else {
+    }
+    if (!enDesarrollo()) {
       await this.anularContrasenasPublicas();
       await this.prepararAdministrador();
     }
@@ -157,6 +174,52 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       avatarColor: '#5f6368',
       debeCambiarPassword: false,
     });
+  }
+
+  /** Completa los usuarios de ejemplo para que haya uno de cada rol, todos con CLAVE_PRUEBAS. */
+  private async prepararUsuariosDePrueba(clave: string) {
+    const password = await bcrypt.hash(clave, 10);
+    await this.usuarioRepo.update(
+      { id: Not('') },
+      { password, debeCambiarPassword: false },
+    );
+    const usuarios: Partial<UsuarioEntity>[] = [
+      {
+        id: 'usr-6',
+        nombre: 'Marta Vidal',
+        email: 'marta.vidal@renting.com',
+        rol: 'Administrador de sección',
+        seccion: 'renting',
+        avatarColor: '#00897b',
+      },
+      {
+        id: 'usr-7',
+        nombre: 'Pablo Serra',
+        email: 'pablo.serra@renting.com',
+        rol: 'Usuario de sección',
+        seccion: 'renting',
+        tableroId: 'r2',
+        avatarColor: '#3949ab',
+      },
+      {
+        id: 'usr-8',
+        nombre: 'Elena Ortiz',
+        email: 'elena.ortiz@garantias.com',
+        rol: 'Administrador de sección',
+        seccion: 'garantias',
+        avatarColor: '#6d4c41',
+      },
+    ];
+    await this.usuarioRepo.insert(
+      usuarios.map((usuario) => ({
+        ...usuario,
+        password,
+        estado: 'Activo' as const,
+        ultimoAcceso: 'Nunca',
+        debeCambiarPassword: false,
+      })),
+    );
+    this.logger.log('Versión de pruebas: datos y usuarios de ejemplo creados');
   }
 
   /**
@@ -443,6 +506,8 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     if (user_version < 3) await this.marcarTarjetasRevisadas();
     if (user_version < 4) await this.prepararEstanciasYPlantillas();
     if (user_version < 5) await this.exigirContrasenasPropias();
+    if (user_version < 6) await this.crearCatalogoIncidencias();
+    if (user_version < 7) await this.prepararTableroGeneral();
   }
 
   private async actualizarRolesYTableros() {
@@ -461,7 +526,7 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     }
 
     // 2. Tableros de ejemplo que hasta ahora solo existían en el front
-    for (const { columnas, ...tablero } of enDesarrollo()
+    for (const { columnas, ...tablero } of this.conEjemplos
       ? TABLEROS_EJEMPLO
       : []) {
       if (await this.tableroRepo.existsBy({ id: tablero.id })) continue;
@@ -544,6 +609,152 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       'UPDATE usuarios SET tokenRecuperacion = NULL, expiracionRecuperacion = NULL',
     );
     await this.usuarioRepo.query('PRAGMA user_version = 5');
+  }
+
+  /** Las incidencias estaban escritas en el código: pasan a la base de datos, por sección. */
+  private async crearCatalogoIncidencias() {
+    const deTarjetas = [
+      'Retraso de recambios',
+      'Pintura defectuosa / Repintar',
+      'Fallo mecánico imprevisto',
+      'Documentación incompleta',
+      'Discrepancia peritaje',
+      'Problema de transporte / Logística',
+    ];
+    const secciones: Record<Seccion, string[]> = {
+      renting: deTarjetas,
+      carroceria: deTarjetas,
+      garantias: [
+        'NO ESPECIFICA CAMPAÑA',
+        'NO ESTAN CARGADOS LOS MATERIALES',
+        'OPERADOR NO FICHADO',
+        'OTRA',
+      ],
+    };
+    for (const [seccion, descripciones] of Object.entries(secciones)) {
+      for (const [i, descripcion] of descripciones.entries()) {
+        await this.usuarioRepo.query(
+          'INSERT OR IGNORE INTO incidencias (id, descripcion, seccion) VALUES (?, ?, ?)',
+          [`ti-${seccion}-${i + 1}`, descripcion, seccion],
+        );
+      }
+    }
+    await this.usuarioRepo.query('PRAGMA user_version = 6');
+  }
+
+  /**
+   * El tablero «Backoffice» pasa a ser el general de renting: muestra las tarjetas de todos
+   * los talleres, que comparten sus columnas. Las que tenía pasan al primer taller, igual
+   * que los usuarios que ya había, para que nadie se quede sin acceso.
+   */
+  private async prepararTableroGeneral() {
+    const tableros = await this.tableroRepo.find({
+      where: { tipo: 'renting' },
+      order: { id: 'ASC' },
+      loadEagerRelations: false,
+    });
+    const general = await this.tableroRepo.save({
+      ...(tableros.find((t) => t.id === 'r4') ?? {
+        id: 'r-general',
+        color: '#475569',
+        colorDark: '#334155',
+        icono: '📁',
+        tipo: 'renting' as const,
+      }),
+      nombre: 'Tablero general',
+      descripcion: 'Todas las tarjetas de todos los talleres',
+      general: true,
+    });
+    const talleres = tableros.filter((t) => t.id !== general.id);
+
+    // 1. Columnas comunes: las del general más las que solo tenga algún taller
+    const columnasDe = (id: string) =>
+      this.columnaRepo.find({
+        where: { tablero: { id } },
+        order: { orden: 'ASC' },
+        loadEagerRelations: false,
+      });
+    const comunes = await columnasDe(general.id);
+    const crear = async (nombre: string, color: string) => {
+      const orden = comunes.length;
+      const id = `${general.id}-comun-${orden + 1}`;
+      comunes.push(
+        await this.columnaRepo.save({ id, nombre, color, orden, tablero: general }),
+      );
+      return comunes[orden];
+    };
+    if (!comunes.length && !talleres.length) {
+      await crear('Pendiente solicitar autorización', '#64748b');
+      await crear('Autorización solicitada', '#f59e0b');
+      await crear('Autorizado', '#10b981');
+      await crear('Para facturar', '#6366f1');
+    }
+    const correspondencias = new Map<string, ColumnaEntity[]>();
+    for (const taller of talleres) {
+      const columnas = await columnasDe(taller.id);
+      correspondencias.set(taller.id, columnas);
+      for (const columna of columnas) {
+        const comun =
+          comunes.find(
+            (c) =>
+              c.nombre === columna.nombre &&
+              !columnas.some((otra) => otra.comunId === c.id),
+          ) ?? (await crear(columna.nombre, columna.color));
+        columna.comunId = comun.id;
+      }
+    }
+    for (const [orden, comun] of comunes.entries()) {
+      await this.columnaRepo.update(comun.id, { orden });
+      for (const taller of talleres) {
+        const columnas = correspondencias.get(taller.id)!;
+        const suya = columnas.find((c) => c.comunId === comun.id) ?? {
+          id: `col-${taller.id}-${comun.id}`,
+          comunId: comun.id,
+          tablero: taller,
+        };
+        const { nombre, color } = comun;
+        await this.columnaRepo.save({ ...suya, nombre, color, orden });
+      }
+    }
+
+    // 2. Lo que había en el general y las personas, al primer taller
+    const [primero] = talleres;
+    if (primero) {
+      const consultar = (sql: string, datos: string[]) =>
+        this.tableroRepo.query(sql, datos);
+      for (const tabla of ['tarjetas', 'estancias']) {
+        await consultar(
+          `UPDATE ${tabla} SET columnaId = (
+             SELECT id FROM columnas WHERE tableroId = ? AND comunId = ${tabla}.columnaId
+           ) WHERE columnaId IN (SELECT id FROM columnas WHERE tableroId = ?)`,
+          [primero.id, general.id],
+        );
+      }
+      for (const tabla of ['estancias', 'tareas']) {
+        await consultar(
+          `UPDATE ${tabla} SET tableroId = ? WHERE tableroId = ?`,
+          [primero.id, general.id],
+        );
+      }
+      for (const tabla of ['incidencias_tarjeta', 'notificaciones']) {
+        await consultar(
+          `UPDATE ${tabla} SET tableroId = ?, tableroNombre = ? WHERE tableroId = ?`,
+          [primero.id, primero.nombre, general.id],
+        );
+      }
+      await consultar(
+        `UPDATE tarjetas SET origenTableroId = ?, origenTableroNombre = ?
+         WHERE origenTableroId = ?`,
+        [primero.id, primero.nombre, general.id],
+      );
+      await this.usuarioRepo.update(
+        { rol: 'Usuario de sección', seccion: 'renting' },
+        { tableroId: primero.id },
+      );
+    }
+
+    await this.usuarioRepo.query('PRAGMA user_version = 7');
+    this.logger.log('Base de datos actualizada: tablero general de renting');
   }
 
   private async seedArchivadas() {

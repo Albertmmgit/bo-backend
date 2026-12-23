@@ -15,3 +15,4 @@ export * from './automatizacion-aplicada.entity';
 export * from './estancia.entity';
 export * from './plantilla.entity';
 export * from './informe-diario.entity';
+export * from './incidencia.entity';

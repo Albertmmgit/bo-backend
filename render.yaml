@@ -1,47 +1,33 @@
-# Servidor de AutoGestion Pro en Render. Ver «Publicar en internet» en API_DOCUMENTATION.md
+# Versión de PRUEBAS en el plan gratuito de Render: sin disco, así que los datos vuelven a los
+# de ejemplo en cada arranque. La definitiva está en render.produccion.yaml.
+# Ver «Publicar en internet» en API_DOCUMENTATION.md
 services:
   - type: web
     runtime: node
-    name: autogestion-pro-api
+    name: autogestion-pro-pruebas
     region: frankfurt
-    plan: 0.5c-512mb # el gratuito no admite disco: se perderían los datos
+    plan: free
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm run start:prod
     healthCheckPath: /api
     autoDeployTrigger: commit
-    disk:
-      name: datos
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: 22.23.4
       - key: NODE_ENV
         value: production
+      - key: MODO_PRUEBAS
+        value: "true"
       - key: TZ
         value: Europe/Madrid
-      - key: DATABASE_PATH
-        value: /var/data/database.sqlite
       - key: TRUST_PROXY
         value: "1"
       - key: JWT_SECRET
         generateValue: true
       # Render las pide al crear el servicio
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
+      - key: CLAVE_PRUEBAS # contraseña de los usuarios de prueba, 12 caracteres como mínimo
         sync: false
       - key: ALLOWED_ORIGINS
         sync: false
       - key: APP_URL
-        sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
-        sync: false
-      - key: MAIL_FROM
         sync: false

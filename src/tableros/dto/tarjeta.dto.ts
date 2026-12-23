@@ -16,8 +16,6 @@ import {
 import {
   PRIORIDADES,
   Prioridad,
-  TIPOS_INCIDENCIA,
-  TipoIncidencia,
 } from '../../common/interfaces';
 import { recortar } from '../../common/recortar';
 
@@ -55,8 +53,9 @@ class DatosTarjetaDto {
   prioridad?: Prioridad;
 
   @IsOptional()
-  @IsIn(TIPOS_INCIDENCIA, { message: 'El tipo de incidencia no es válido.' })
-  incidencia?: TipoIncidencia;
+  @IsString()
+  @MaxLength(100)
+  incidencia?: string;
 
   @IsOptional()
   @IsArray()
@@ -91,6 +90,11 @@ export class TarjetaDto extends DatosTarjetaDto {
   @IsNotEmpty({ message: 'La tarjeta necesita un título.' })
   @MaxLength(255, { message: 'El título es demasiado largo.' })
   titulo: string;
+
+  /** Taller donde se crea, si se hace desde el tablero general. */
+  @IsOptional()
+  @IsString()
+  tableroId?: string;
 }
 
 export class ActualizarTarjetaDto extends DatosTarjetaDto {

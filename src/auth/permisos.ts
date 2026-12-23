@@ -2,7 +2,10 @@ import { ForbiddenException } from '@nestjs/common';
 import { UsuarioEntity } from '../database/entities';
 import { Seccion } from '../common/interfaces';
 
-export type ConPermisos = Pick<UsuarioEntity, 'rol' | 'seccion'>;
+export type ConPermisos = Pick<
+  UsuarioEntity,
+  'rol' | 'seccion' | 'tableroId'
+>;
 
 export const esAdminGeneral = ({ rol }: ConPermisos): boolean =>
   rol === 'Administrador general';
@@ -31,6 +34,36 @@ export const seccionDeTablero = (
   tableroId = '',
 ): Exclude<Seccion, 'garantias'> =>
   tableroId.startsWith('r') ? 'renting' : 'carroceria';
+
+/** Los usuarios de renting son de un taller y solo trabajan con su tablero. */
+export const esDeTaller = ({ rol, seccion }: ConPermisos): boolean =>
+  rol === 'Usuario de sección' && seccion === 'renting';
+
+/** Como puedeVer, para algo que está en un tablero. */
+export const puedeVerEn = (
+  usuario: ConPermisos,
+  seccion: Seccion,
+  tableroId?: string,
+): boolean =>
+  puedeVer(usuario, seccion) &&
+  (!esDeTaller(usuario) || (!!tableroId && usuario.tableroId === tableroId));
+
+export const puedeVerTablero = (
+  usuario: ConPermisos,
+  tableroId?: string,
+): boolean => puedeVerEn(usuario, seccionDeTablero(tableroId), tableroId);
+
+export function exigirVerTablero(usuario: ConPermisos, tableroId: string) {
+  if (!puedeVerTablero(usuario, tableroId)) {
+    throw new ForbiddenException('No tienes acceso a este tablero.');
+  }
+}
+
+/** Crear, modificar y mover tarjetas: los administradores y, en su tablero, los del taller. */
+export function exigirEditarTarjetas(usuario: ConPermisos, tableroId: string) {
+  if (esDeTaller(usuario)) exigirVerTablero(usuario, tableroId);
+  else exigirEditar(usuario, seccionDeTablero(tableroId));
+}
 
 /** A quién se pueden poner tareas: cada uno a sí mismo; el administrador general, a cualquiera; el de sección, a los de la suya. */
 export const puedeAsignarA = (

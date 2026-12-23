@@ -5,6 +5,7 @@ import { TablerosService } from './tableros.service';
 import { IncidenciasTarjetaController } from './incidencias-tarjeta.controller';
 import { IncidenciasTarjetaService } from './incidencias-tarjeta.service';
 import { AutomatizacionesModule } from '../automatizaciones/automatizaciones.module';
+import { IncidenciasModule } from '../incidencias/incidencias.module';
 import { TarjetasModule } from '../tarjetas/tarjetas.module';
 import { ComentariosModule } from '../comentarios/comentarios.module';
 import {
@@ -23,6 +24,7 @@ import {
       IncidenciaTarjetaEntity,
     ]),
     ComentariosModule,
+    IncidenciasModule,
     TarjetasModule,
     AutomatizacionesModule,
   ],

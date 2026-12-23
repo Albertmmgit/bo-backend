@@ -19,9 +19,7 @@ import {
   PRIORIDADES,
   Prioridad,
   TIPOS_ACCION,
-  TIPOS_INCIDENCIA,
   TipoAccion,
-  TipoIncidencia,
 } from '../common/interfaces';
 import { recortar } from '../common/recortar';
 
@@ -64,10 +62,9 @@ export class AutomatizacionDto {
   columnaId?: string | null;
 
   @IsOptional()
-  @IsIn(TIPOS_INCIDENCIA.slice(1), {
-    message: 'El tipo de incidencia no es válido.',
-  })
-  incidencia?: TipoIncidencia | null;
+  @IsString()
+  @MaxLength(100)
+  incidencia?: string | null;
 
   @IsOptional()
   @IsInt({ message: 'Los días deben ser un número entero.' })

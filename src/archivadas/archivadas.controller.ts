@@ -12,7 +12,7 @@ import {
 import { ArchivarDto, RestaurarDto } from './archivar.dto';
 import { MarcarPagoDto } from './marcar-pago.dto';
 import { ArchivadasService } from './archivadas.service';
-import { exigirEditar, puedeVer, seccionDeTablero } from '../auth/permisos';
+import { exigirEditar, puedeVerTablero, seccionDeTablero } from '../auth/permisos';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UsuarioEntity } from '../database/entities';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -28,9 +28,7 @@ export class ArchivadasController {
     @Query('tableroId') tableroId?: string,
   ) {
     const tarjetas = await this.archivadasService.findAll(tableroId);
-    return tarjetas.filter((t) =>
-      puedeVer(usuario, seccionDeTablero(t.origenTableroId)),
-    );
+    return tarjetas.filter((t) => puedeVerTablero(usuario, t.origenTableroId));
   }
 
   @Post('archivar')

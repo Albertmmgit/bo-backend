@@ -44,6 +44,10 @@ export class RegisterDto {
   seccion?: Seccion;
 
   @IsOptional()
+  @IsString()
+  tableroId?: string;
+
+  @IsOptional()
   @IsString({ message: 'El color de avatar debe ser una cadena de texto.' })
   @Matches(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, {
     message: 'El color de avatar debe ser un código hexadecimal válido (ej: #1a73e8).',

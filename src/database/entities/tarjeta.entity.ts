@@ -4,7 +4,6 @@ import { ComentarioEntity } from './comentario.entity';
 import {
   Etiqueta,
   Prioridad,
-  TipoIncidencia,
   UsuarioAsignado,
 } from '../../common/interfaces';
 
@@ -60,7 +59,7 @@ export class TarjetaEntity {
   origenColumnaNombre?: string;
 
   @Column({ type: 'varchar', length: 100, default: 'Sin incidencia' })
-  incidencia?: TipoIncidencia;
+  incidencia?: string;
 
   @Column({ type: 'simple-json', nullable: true })
   asignadoA?: UsuarioAsignado | null;

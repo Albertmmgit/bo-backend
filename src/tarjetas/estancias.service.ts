@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { EstanciaEntity } from '../database/entities';
 import { Seccion } from '../common/interfaces';
 
@@ -57,14 +57,20 @@ export class EstanciasService {
     );
   }
 
-  /** Tarjetas que están ahora en la columna y desde cuándo. */
+  /**
+   * Tarjetas que están ahora en la columna y desde cuándo. Con una del tablero general, las
+   * de esa columna en todos los talleres.
+   */
   async enColumna(
     columnaId: string,
   ): Promise<Pick<EstanciaEntity, 'tarjetaId' | 'desde'>[]> {
-    return this.estanciaRepo.find({
-      select: { id: true, tarjetaId: true, desde: true },
-      where: { columnaId, hasta: IsNull() },
-    });
+    return this.estanciaRepo
+      .createQueryBuilder('e')
+      .select(['e.id', 'e.tarjetaId', 'e.desde'])
+      .innerJoin('columnas', 'c', 'c.id = e.columnaId')
+      .where('e.hasta IS NULL')
+      .andWhere('(c.id = :columnaId OR c.comunId = :columnaId)', { columnaId })
+      .getMany();
   }
 
   async paraInforme(seccion: Seccion): Promise<EstanciaInforme[]> {

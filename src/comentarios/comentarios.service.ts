@@ -10,7 +10,7 @@ import {
   NotificacionesService,
 } from '../notificaciones/notificaciones.service';
 import { UsuariosService } from '../usuarios/usuarios.service';
-import { puedeVer } from '../auth/permisos';
+import { puedeVerEn } from '../auth/permisos';
 import { CrearComentarioDto } from './dto/crear-comentario.dto';
 
 export type AutorComentario = Pick<
@@ -42,14 +42,15 @@ export class ComentariosService {
     autor: AutorComentario,
     { relacion, aviso }: DestinoComentario,
   ): Promise<{ avisados: number; porEmail: boolean }> {
-    // Solo cuentan los usuarios activos, con acceso a la sección, cuyo @Nombre aparece en el texto
+    // Solo cuentan los usuarios activos, con acceso a la tarjeta, cuyo @Nombre aparece en el texto
     const mencionados = (
       await this.usuariosService.findActivosByIds([
         ...new Set(dto.menciones ?? []),
       ])
     ).filter(
       (u) =>
-        dto.texto.includes(`@${u.nombre}`) && puedeVer(u, aviso.tableroTipo),
+        dto.texto.includes(`@${u.nombre}`) &&
+        puedeVerEn(u, aviso.tableroTipo, aviso.tableroId),
     );
 
     const iniciales = obtenerIniciales(autor.nombre);

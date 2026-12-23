@@ -8,6 +8,7 @@ import {
   ExpedienteGarantiaEntity,
   IncidenciaGarantiaEntity,
 } from '../database/entities';
+import { IncidenciasModule } from '../incidencias/incidencias.module';
 import { ComentariosModule } from '../comentarios/comentarios.module';
 
 @Module({
@@ -17,6 +18,7 @@ import { ComentariosModule } from '../comentarios/comentarios.module';
       IncidenciaGarantiaEntity,
     ]),
     ComentariosModule,
+    IncidenciasModule,
   ],
   controllers: [GarantiasController, IncidenciasController],
   providers: [GarantiasService, IncidenciasService],

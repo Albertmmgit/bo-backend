@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
-import { exigirEditar, puedeVer } from '../auth/permisos';
+import { exigirEditar, puedeVerEn } from '../auth/permisos';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UsuarioEntity } from '../database/entities';
@@ -17,7 +17,9 @@ export class IncidenciasTarjetaController {
     @Query('tipo') tipo?: 'carroceria' | 'renting',
   ) {
     const incidencias = await this.incidenciasService.listar(tipo);
-    return incidencias.filter((i) => puedeVer(usuario, i.tableroTipo));
+    return incidencias.filter((i) => 
+      puedeVerEn(usuario, i.tableroTipo, i.tableroId),
+    );
   }
 
   @Patch(':id')

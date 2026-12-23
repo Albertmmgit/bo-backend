@@ -1,6 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Like, Repository } from 'typeorm';
 import { TarjetaEntity } from '../database/entities';
 import { Tarjeta } from '../common/interfaces';
 import { IncidenciasTarjetaService } from '../tableros/incidencias-tarjeta.service';
@@ -19,8 +23,9 @@ export class ArchivadasService {
 
   async findAll(tableroId?: string): Promise<Tarjeta[]> {
     if (tableroId) {
+      const general = await this.tablerosService.esGeneral(tableroId);
       return this.tarjetaRepo.find({
-        where: { archivada: true, origenTableroId: tableroId },
+        where: { archivada: true, origenTableroId: general ? Like('r%') : tableroId },
         order: { fechaArchivado: 'DESC' },
         relations: ['comentarios'],
       });
@@ -46,12 +51,13 @@ export class ArchivadasService {
    * el seguimiento.
    */
   async archive(tableroId: string, tarjetaId: string): Promise<Tarjeta> {
+    const suTablero = await this.tablerosService.tableroDe(tableroId, tarjetaId);
     const { columna } =
       (await this.tarjetaRepo.findOne({
         where: {
           id: tarjetaId,
           archivada: false,
-          columna: { tablero: { id: tableroId } },
+          columna: { tablero: { id: suTablero } },
         },
         relations: { columna: { tablero: true } },
         loadEagerRelations: false,
@@ -81,7 +87,10 @@ export class ArchivadasService {
       throw new NotFoundException(`Tarjeta archivada ${tarjetaId} no encontrada`);
     }
 
-    const tablero = await this.tablerosService.findById(tableroId);
+    // Desde el tablero general, cada una vuelve a su taller
+    const tablero = (await this.tablerosService.esGeneral(tableroId))
+      ? await this.tallerDe(tarjeta)
+      : await this.tablerosService.findById(tableroId);
     let columnaDestino = tablero.columnas.find(
       (c) => c.nombre === tarjeta.origenColumnaNombre,
     );
@@ -102,8 +111,19 @@ export class ArchivadasService {
     }
 
     await this.tarjetaRepo.save(tarjeta);
+    await this.incidenciasService.cambiarTablero(tarjetaId, tablero);
     await this.estanciasService.actualizar();
     return tarjeta;
+  }
+
+  private async tallerDe({ origenTableroId = '' }: TarjetaEntity) {
+    try {
+      return await this.tablerosService.findById(origenTableroId);
+    } catch {
+      throw new ConflictException(
+        'El taller de esta tarjeta ya no existe. Restáurala desde el tablero de otro taller.',
+      );
+    }
   }
 
   /** Marca o desmarca como pagada una tarjeta completada. */

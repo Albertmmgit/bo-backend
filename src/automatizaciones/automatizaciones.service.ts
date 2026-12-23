@@ -7,7 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import { puedeAsignarA } from '../auth/permisos';
-import { AccionAutomatica, RESPONSABLE, Seccion } from '../common/interfaces';
+import { AccionAutomatica, RESPONSABLE } from '../common/interfaces';
 import {
   AutomatizacionEntity,
   ColumnaEntity,
@@ -15,6 +15,7 @@ import {
   TableroEntity,
   UsuarioEntity,
 } from '../database/entities';
+import { CatalogoIncidenciasService } from '../incidencias/incidencias.service';
 import { AsignacionService } from '../tarjetas/asignacion.service';
 import { AccionDto, AutomatizacionDto } from './automatizacion.dto';
 
@@ -31,6 +32,7 @@ export class AutomatizacionesService {
     @InjectRepository(EtiquetaEntity)
     private readonly etiquetaRepo: Repository<EtiquetaEntity>,
     private readonly asignacionService: AsignacionService,
+    private readonly catalogoIncidencias: CatalogoIncidenciasService,
   ) {}
 
   /** En el orden en que se aplican. */
@@ -118,9 +120,13 @@ export class AutomatizacionesService {
       throw new BadRequestException('Indica los días.');
     }
 
+    if (disparador === 'incidencia' && incidencia) {
+      await this.catalogoIncidencias.comprobar(tablero.tipo, incidencia);
+    }
+
     const validadas: AccionAutomatica[] = [];
     for (const accion of acciones) {
-      validadas.push(await this.validar(accion, tablero.tipo, usuario));
+      validadas.push(await this.validar(accion, tablero, usuario));
     }
     return {
       disparador,
@@ -136,7 +142,7 @@ export class AutomatizacionesService {
   /** Comprueba que la acción está completa y deja solo los campos que usa. */
   private async validar(
     { tipo, etiquetaId, usuarioId, prioridad, dias, texto }: AccionDto,
-    seccion: Seccion,
+    tablero: TableroEntity,
     usuario: UsuarioEntity,
   ): Promise<AccionAutomatica> {
     switch (tipo) {
@@ -159,15 +165,15 @@ export class AutomatizacionesService {
         return { tipo };
       case 'asignar':
         if (!usuarioId) throw new BadRequestException('Elige a una persona.');
-        await this.asignacionService.exigirAsignable(usuarioId, seccion);
+        await this.exigirAcceso(usuarioId, tablero);
         return { tipo, usuarioId };
       case 'avisar':
-        await this.exigirDestinatario(usuarioId, seccion);
+        await this.exigirDestinatario(usuarioId, tablero);
         return { tipo, usuarioId: usuarioId!, texto: texto ?? '' };
       case 'crear_tarea': {
         if (!texto) throw new BadRequestException('Escribe qué hay que hacer.');
         if (dias == null) throw new BadRequestException('Indica los días.');
-        const destino = await this.exigirDestinatario(usuarioId, seccion);
+        const destino = await this.exigirDestinatario(usuarioId, tablero);
         if (destino && !puedeAsignarA(usuario, destino)) {
           throw new BadRequestException(
             'No puedes asignar tareas a esa persona.',
@@ -181,10 +187,22 @@ export class AutomatizacionesService {
   /** Null si es quien lleve la tarjeta en ese momento. */
   private async exigirDestinatario(
     usuarioId: string | undefined,
-    seccion: Seccion,
+    tablero: TableroEntity,
   ): Promise<UsuarioEntity | null> {
     if (!usuarioId) throw new BadRequestException('Elige a una persona.');
     if (usuarioId === RESPONSABLE) return null;
-    return this.asignacionService.exigirAsignable(usuarioId, seccion);
+    return this.exigirAcceso(usuarioId, tablero);
+  }
+
+  /** Las reglas del tablero general pueden nombrar a gente de cualquier taller. */
+  private exigirAcceso(
+    usuarioId: string,
+    { id, tipo, general }: TableroEntity,
+  ): Promise<UsuarioEntity> {
+    return this.asignacionService.exigirAsignable(
+      usuarioId,
+      tipo,
+      general ? undefined : id,
+    );
   }
 }
