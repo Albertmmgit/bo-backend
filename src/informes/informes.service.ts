@@ -1,9 +1,49 @@
 import { Injectable } from '@nestjs/common';
 import { TablerosService } from '../tableros/tableros.service';
-import { ArchivadasService } from '../archivadas/archivadas.service';
+import {
+  ArchivadasService,
+  SeccionTablero,
+} from '../archivadas/archivadas.service';
+import { ConPermisos, seccionDeTablero } from '../auth/permisos';
+import { FiltrosInformeDto } from './filtros-informe.dto';
 import { Tarjeta } from '../common/interfaces';
 
 export type ModuloFiltro = 'todos' | 'carroceria' | 'renting';
+
+const seccionDe = (modulo: ModuloFiltro): SeccionTablero | undefined =>
+  modulo === 'todos' ? undefined : modulo;
+
+const MS_DIA = 86_400_000;
+/** Tarjetas que acompañan a los totales, para la tabla del informe. */
+const ULTIMAS = 200;
+
+/** Tarjetas y días que sumaron desde que se crearon hasta que se completaron. */
+interface Acumulado {
+  n: number;
+  dias: number;
+}
+
+/** Totales de las completadas de un período. Los meses van como año × 12 + mes. */
+export interface ResumenCompletadas extends Acumulado {
+  minimo: number | null;
+  mediana: number | null;
+  maximo: number | null;
+  porTablero: ({ nombre: string } & Acumulado)[];
+  porSeccion: ({ seccion: SeccionTablero } & Acumulado)[];
+  porMesCreacion: ({ mes: number } & Acumulado)[];
+  porMesCierre: ({ mes: number } & Acumulado)[];
+  /** Todos los tableros con completadas, también fuera del período. */
+  tableros: string[];
+  ultimas: {
+    id: string;
+    titulo: string;
+    descripcion: string;
+    tablero: string;
+    columna: string;
+    creada: Date;
+    completada: Date | null;
+  }[];
+}
 
 export interface ReportMetric {
   title: string;
@@ -80,25 +120,93 @@ export class InformesService {
     );
   }
 
-  async getResumen(modulo: ModuloFiltro = 'todos') {
+  /** Lo que necesitan los informes de las completadas, sin enviarlas todas. */
+  async getCompletadas(
+    usuario: ConPermisos,
+    { seccion, tablero, desde, hasta }: FiltrosInformeDto,
+  ): Promise<ResumenCompletadas> {
+    const nombreDe = (nombre?: string | null) => nombre || 'Sin tablero';
+    const mesDe = (f: Date) => f.getFullYear() * 12 + f.getMonth();
+    const todas = await this.archivadasService.paraInformes(usuario, seccion);
+
+    const porTablero = new Map<string, Acumulado>();
+    const porSeccion = new Map<SeccionTablero, Acumulado>();
+    const porMesCreacion = new Map<number, Acumulado>();
+    const porMesCierre = new Map<number, Acumulado>();
+    const sumar = <T>(mapa: Map<T, Acumulado>, clave: T, dias: number) => {
+      const acumulado = mapa.get(clave) ?? { n: 0, dias: 0 };
+      acumulado.n++;
+      acumulado.dias += dias;
+      mapa.set(clave, acumulado);
+    };
+
+    const duraciones: number[] = [];
+    for (const t of todas) {
+      const nombre = nombreDe(t.tableroNombre);
+      if (tablero && nombre !== tablero) continue;
+      if ((desde && t.creada < desde) || (hasta && t.creada >= hasta)) continue;
+      const dias = t.completada
+        ? Math.max(0, t.completada.getTime() - t.creada.getTime()) / MS_DIA
+        : 0;
+      duraciones.push(dias);
+      sumar(porTablero, nombre, dias);
+      sumar(porSeccion, seccionDeTablero(t.tableroId ?? ''), dias);
+      sumar(porMesCreacion, mesDe(t.creada), dias);
+      if (t.completada) sumar(porMesCierre, mesDe(t.completada), dias);
+    }
+    duraciones.sort((a, b) => a - b);
+    const n = duraciones.length;
+    const mitad = Math.floor(n / 2);
+
+    const ultimas = await this.archivadasService.ultimas(
+      usuario,
+      { seccion, tablero, desde, hasta },
+      ULTIMAS,
+    );
+    return {
+      n,
+      dias: duraciones.reduce((suma, d) => suma + d, 0),
+      minimo: duraciones[0] ?? null,
+      mediana: !n
+        ? null
+        : n % 2
+          ? duraciones[mitad]
+          : (duraciones[mitad - 1] + duraciones[mitad]) / 2,
+      maximo: duraciones[n - 1] ?? null,
+      porTablero: [...porTablero].map(([nombre, a]) => ({ nombre, ...a })),
+      porSeccion: [...porSeccion].map(([s, a]) => ({ seccion: s, ...a })),
+      porMesCreacion: [...porMesCreacion].map(([mes, a]) => ({ mes, ...a })),
+      porMesCierre: [...porMesCierre].map(([mes, a]) => ({ mes, ...a })),
+      tableros: [...new Set(todas.map((t) => nombreDe(t.tableroNombre)))],
+      ultimas: ultimas.map((t) => ({
+        id: t.id,
+        titulo: t.titulo,
+        descripcion: t.descripcion ?? '',
+        tablero: nombreDe(t.origenTableroNombre),
+        columna: t.origenColumnaNombre || '—',
+        creada: t.fechaCreacion,
+        completada: t.fechaArchivado ?? null,
+      })),
+    };
+  }
+
+  async getResumen(usuario: ConPermisos, modulo: ModuloFiltro = 'todos') {
     const tarjetasActivas = await this.tarjetasActivas(modulo);
 
-    let archivadas = await this.archivadasService.findAll();
-    if (modulo !== 'todos') {
-      const target = modulo === 'carroceria' ? 'Carrocería' : 'Renting';
-      archivadas = archivadas.filter(
-        (a) => this.determinarModulo(a) === target,
-      );
-    }
+    const archivadas = await this.archivadasService.paraInformes(
+      usuario,
+      seccionDe(modulo),
+    );
 
     // Calcular tiempo medio
     let totalHoras = 0;
     let countConTiempo = 0;
     for (const arch of archivadas) {
-      if (arch.fechaCreacion && arch.fechaArchivado) {
-        const fc = new Date(arch.fechaCreacion).getTime();
-        const fa = new Date(arch.fechaArchivado).getTime();
-        const diffMs = Math.max(0, fa - fc);
+      if (arch.completada) {
+        const diffMs = Math.max(
+          0,
+          arch.completada.getTime() - arch.creada.getTime(),
+        );
         totalHoras += diffMs / (1000 * 60 * 60);
         countConTiempo++;
       }
@@ -110,9 +218,7 @@ export class InformesService {
     // Calcular incidencias en activas + archivadas
     const todas = [...tarjetasActivas, ...archivadas];
     const conIncidencia = todas.filter(
-      (t) =>
-        t.incidencia &&
-        t.incidencia !== 'Sin incidencia',
+      (t) => t.incidencia && t.incidencia !== 'Sin incidencia',
     );
     const tasaIncidencias =
       todas.length > 0
@@ -162,14 +268,14 @@ export class InformesService {
     };
   }
 
-  async getTiempos(modulo: ModuloFiltro = 'todos'): Promise<TarjetaTiempoItem[]> {
-    let archivadas = await this.archivadasService.findAll();
-    if (modulo !== 'todos') {
-      const target = modulo === 'carroceria' ? 'Carrocería' : 'Renting';
-      archivadas = archivadas.filter(
-        (a) => this.determinarModulo(a) === target,
-      );
-    }
+  async getTiempos(
+    usuario: ConPermisos,
+    modulo: ModuloFiltro = 'todos',
+  ): Promise<TarjetaTiempoItem[]> {
+    const archivadas = await this.archivadasService.sinComentarios(
+      usuario,
+      seccionDe(modulo),
+    );
 
     return archivadas.map((t) => {
       const fc = t.fechaCreacion
@@ -209,25 +315,20 @@ export class InformesService {
     });
   }
 
-  async getIncidencias(modulo: ModuloFiltro = 'todos') {
+  async getIncidencias(usuario: ConPermisos, modulo: ModuloFiltro = 'todos') {
     const tarjetasActivas = await this.tarjetasActivas(modulo);
 
-    let archivadas = await this.archivadasService.findAll();
-    if (modulo !== 'todos') {
-      const target = modulo === 'carroceria' ? 'Carrocería' : 'Renting';
-      archivadas = archivadas.filter(
-        (a) => this.determinarModulo(a) === target,
-      );
-    }
+    const archivadas = await this.archivadasService.sinComentarios(
+      usuario,
+      seccionDe(modulo),
+      { soloConIncidencia: true },
+    );
 
     const itemsConIncidencia: TarjetaIncidenciaItem[] = [];
 
     // Recoger incidencias de activas
     for (const t of tarjetasActivas) {
-      if (
-        t.incidencia &&
-        t.incidencia !== 'Sin incidencia'
-      ) {
+      if (t.incidencia && t.incidencia !== 'Sin incidencia') {
         itemsConIncidencia.push({
           id: t.id,
           titulo: t.titulo,
@@ -243,10 +344,7 @@ export class InformesService {
 
     // Recoger incidencias de archivadas
     for (const t of archivadas) {
-      if (
-        t.incidencia &&
-        t.incidencia !== 'Sin incidencia'
-      ) {
+      if (t.incidencia && t.incidencia !== 'Sin incidencia') {
         itemsConIncidencia.push({
           id: t.id,
           titulo: t.titulo,

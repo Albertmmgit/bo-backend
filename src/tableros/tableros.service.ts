@@ -405,6 +405,7 @@ export class TablerosService {
       reglasAplicadas: true,
       factura: tarjeta.factura,
       metodoTramitacion: tarjeta.metodoTramitacion,
+      empresa: tarjeta.empresa,
       fechaLimite:
         tarjeta.fechaLimite ??
         sumarDias(hoy(), DIAS_TARJETA[tarjeta.prioridad || 'media']),
@@ -462,6 +463,7 @@ export class TablerosService {
     existe.incidencia = tarjeta.incidencia || existe.incidencia;
     if (tarjeta.factura !== undefined) existe.factura = tarjeta.factura;
     if (tarjeta.metodoTramitacion !== undefined) existe.metodoTramitacion = tarjeta.metodoTramitacion;
+    if (tarjeta.empresa !== undefined) existe.empresa = tarjeta.empresa;
     if (tarjeta.etiquetas) existe.etiquetas = tarjeta.etiquetas;
     if (tarjeta.fechaLimite !== undefined) {
       existe.fechaLimite = tarjeta.fechaLimite;

@@ -14,3 +14,11 @@ export const sumarDias = (fecha: string | Date, dias: number): string => {
   d.setDate(d.getDate() + dias);
   return fechaLocal(d);
 };
+
+/** Fecha leída directamente de SQLite, donde TypeORM las guarda en UTC sin indicarlo. */
+export const deSqlite = (fecha: string): Date =>
+  new Date(
+    /^\d{4}-\d{2}-\d{2} [\d:.]+$/.test(fecha)
+      ? `${fecha.replace(' ', 'T')}Z`
+      : fecha,
+  );

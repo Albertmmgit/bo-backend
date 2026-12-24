@@ -1,12 +1,18 @@
-import { Entity, Column, Index, PrimaryColumn, ManyToOne, OneToMany } from 'typeorm';
+import {
+  Entity,
+  Column,
+  Index,
+  PrimaryColumn,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
 import { ColumnaEntity } from './columna.entity';
 import { ComentarioEntity } from './comentario.entity';
-import {
-  Etiqueta,
-  Prioridad,
-  UsuarioAsignado,
-} from '../../common/interfaces';
+import { Etiqueta, Prioridad, UsuarioAsignado } from '../../common/interfaces';
 
+// Para que las completadas, que se acumulan año tras año, no hagan lentos los listados
+@Index(['archivada', 'fechaArchivado'])
+@Index(['archivada', 'fechaPago', 'fechaArchivado'])
 @Entity('tarjetas')
 export class TarjetaEntity {
   @PrimaryColumn({ type: 'varchar', length: 50 })
@@ -42,7 +48,6 @@ export class TarjetaEntity {
   @Column({ type: 'int', default: 0 })
   orden: number;
 
-  @Index()
   @Column({ type: 'boolean', default: false })
   archivada: boolean;
 
@@ -73,6 +78,10 @@ export class TarjetaEntity {
 
   @Column({ type: 'varchar', length: 150, nullable: true })
   metodoTramitacion?: string;
+
+  // A quién se factura
+  @Column({ type: 'varchar', length: 150, default: '' })
+  empresa?: string;
 
   // Sin fecha: pendiente de pago
   @Column({ type: 'datetime', nullable: true })

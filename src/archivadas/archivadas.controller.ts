@@ -10,9 +10,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ArchivarDto, RestaurarDto } from './archivar.dto';
+import { FacturacionDto } from './facturacion.dto';
+import { FiltrosCompletadasDto } from './filtros-completadas.dto';
 import { MarcarPagoDto } from './marcar-pago.dto';
 import { ArchivadasService } from './archivadas.service';
-import { exigirEditar, puedeVerTablero, seccionDeTablero } from '../auth/permisos';
+import {
+  exigirEditar,
+  exigirVerTablero,
+  puedeVerTablero,
+  seccionDeTablero,
+} from '../auth/permisos';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UsuarioEntity } from '../database/entities';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -22,20 +29,52 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 export class ArchivadasController {
   constructor(private readonly archivadasService: ArchivadasService) {}
 
+  /** Una página de las completadas que ve el usuario y cuántas cumplen los filtros. */
   @Get()
-  async findAll(
+  listar(
     @CurrentUser() usuario: UsuarioEntity,
-    @Query('tableroId') tableroId?: string,
+    @Query() filtros: FiltrosCompletadasDto,
   ) {
-    const tarjetas = await this.archivadasService.findAll(tableroId);
-    return tarjetas.filter((t) => puedeVerTablero(usuario, t.origenTableroId));
+    return this.archivadasService.listar(usuario, filtros);
+  }
+
+  /** Totales del cobro y valores para los filtros. */
+  @Get('resumen')
+  resumen(@CurrentUser() usuario: UsuarioEntity) {
+    return this.archivadasService.resumen(usuario);
+  }
+
+  /** Cuántas hay de un tablero. */
+  @Get('total')
+  async total(
+    @CurrentUser() usuario: UsuarioEntity,
+    @Query('tableroId') tableroId = '',
+  ) {
+    exigirVerTablero(usuario, tableroId);
+    return { total: await this.archivadasService.total(usuario, tableroId) };
+  }
+
+  /** Empresas ya usadas en las tarjetas que ve el usuario, para no escribirlas de otra forma. */
+  @Get('empresas')
+  empresas(@CurrentUser() usuario: UsuarioEntity) {
+    return this.archivadasService.empresas((tableroId) =>
+      puedeVerTablero(usuario, tableroId),
+    );
+  }
+
+  /** La tarjeta con todos sus comentarios. */
+  @Get(':id')
+  async findOne(
+    @Param('id') id: string,
+    @CurrentUser() usuario: UsuarioEntity,
+  ) {
+    const tarjeta = await this.archivadasService.findById(id);
+    exigirVerTablero(usuario, tarjeta.origenTableroId ?? '');
+    return tarjeta;
   }
 
   @Post('archivar')
-  archive(
-    @Body() body: ArchivarDto,
-    @CurrentUser() usuario: UsuarioEntity,
-  ) {
+  archive(@Body() body: ArchivarDto, @CurrentUser() usuario: UsuarioEntity) {
     exigirEditar(usuario, seccionDeTablero(body.tableroId));
     return this.archivadasService.archive(body.tableroId, body.tarjetaId);
   }
@@ -59,6 +98,16 @@ export class ArchivadasController {
   ) {
     await this.exigirEditarTarjeta(id, usuario);
     return this.archivadasService.marcarPago(id, pagada, usuario.nombre);
+  }
+
+  @Patch(':id/facturacion')
+  async cambiarFacturacion(
+    @Param('id') id: string,
+    @Body() datos: FacturacionDto,
+    @CurrentUser() usuario: UsuarioEntity,
+  ) {
+    await this.exigirEditarTarjeta(id, usuario);
+    return this.archivadasService.cambiarFacturacion(id, datos, usuario.nombre);
   }
 
   @Delete(':id')

@@ -17,6 +17,7 @@ import {
   PRIORIDADES,
   Prioridad,
 } from '../../common/interfaces';
+import { Omitible } from '../../common/omitible';
 import { recortar } from '../../common/recortar';
 
 class EtiquetaTarjetaDto {
@@ -73,6 +74,12 @@ class DatosTarjetaDto {
   @IsString()
   @MaxLength(150, { message: 'El método de tramitación es demasiado largo.' })
   metodoTramitacion?: string;
+
+  @Omitible()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(150, { message: 'El nombre de la empresa es demasiado largo.' })
+  empresa?: string;
 
   @IsOptional()
   @IsISO8601()

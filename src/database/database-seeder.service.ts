@@ -766,6 +766,9 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     const archivadas: Partial<TarjetaEntity>[] = [
       {
         id: 'arch-1',
+        factura: 'FAC-2026-014',
+        empresa: 'Particular',
+        metodoTramitacion: 'Directo',
         titulo: 'Pulido de faros delanteros',
         descripcion: 'Seat Ibiza · 3311-HHJ',
         descripcionDetalle: 'Pulido y lacado de policarbonato con protección UV finalizada.',
@@ -781,6 +784,9 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       },
       {
         id: 'arch-2',
+        factura: 'FAC-2026-018',
+        empresa: 'Seguros Norte',
+        metodoTramitacion: 'Compañía',
         titulo: 'Sustitución luna trasera térmica',
         descripcion: 'Volkswagen Polo · 7788-KKM',
         descripcionDetalle: 'Luna original montada y verificada conexión antivaho.',
@@ -796,6 +802,9 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       },
       {
         id: 'arch-3',
+        factura: 'FAC-2026-015',
+        empresa: 'Seguros Norte',
+        metodoTramitacion: 'Peritación',
         titulo: 'Reparación lateral y barnizado',
         descripcion: 'BMW Serie 2 · 4455-LLK',
         descripcionDetalle: 'Pintura y barniz secado al horno.',
@@ -811,6 +820,9 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       },
       {
         id: 'arch-4',
+        factura: 'REN-2026-007',
+        empresa: 'Mensajería Veloz S.L.',
+        metodoTramitacion: 'Portal del renting',
         titulo: 'Contrato Renting 4x Furgonetas',
         descripcion: 'Mensajería Veloz S.L.',
         descripcionDetalle: 'Formalización de flota 4 unidades Peugeot Partner.',
@@ -826,6 +838,8 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       },
       {
         id: 'arch-5',
+        empresa: 'Renting Express',
+        metodoTramitacion: 'Portal del renting',
         titulo: 'Entrega Mercedes GLC 300e',
         descripcion: 'Transporte especial concesionario',
         descripcionDetalle: 'Vehículo entregado con acta firmada.',

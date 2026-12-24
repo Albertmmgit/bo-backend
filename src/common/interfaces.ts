@@ -93,6 +93,8 @@ export interface Tarjeta {
   asignadoA?: UsuarioAsignado | null;
   factura?: string;
   metodoTramitacion?: string;
+  /** A quién se factura. */
+  empresa?: string;
   fechaPago?: string | Date | null;
   pagadaPor?: string;
   /** Solo en el tablero general: el del taller donde está la tarjeta. */

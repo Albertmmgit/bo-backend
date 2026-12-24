@@ -308,9 +308,15 @@ Calcula y expone métricas operativas de taller en tiempo real.
 
 ### 3.4 Tiempos por columna (Renting)
 - **Endpoint:** `GET /informes/renting/columnas` · administradores generales y de la sección Renting.
-- Una fila por cada paso de una tarjeta por una columna: `tarjetaId, titulo, descripcion, tableroId, tableroNombre, columna, orden, desde, hasta, completa`. `hasta` es `null` mientras sigue en ella.
+- **Parámetros opcionales:** `tablero` (nombre), `desde` y `hasta` (entrada en la columna; `hasta` no se incluye).
+- **Respuesta:** `{ abiertas, medidas }`. `abiertas` son las tarjetas en curso, con la columna donde están y desde cuándo. `medidas` resume por columna los pasos ya terminados: `n` y los `dias` que suman. Los que no se han medido desde el principio (`completa: false`) no cuentan.
 - Se guardan en `estancias` al crear, mover, archivar o restaurar y en una revisión cada minuto, que recoge también los cambios hechos directamente en la base de datos.
 - `completa: false`: la tarjeta ya estaba en la columna cuando se empezó a medir (22/12/2026), así que lleva más tiempo del que se sabe.
+
+### 3.5 Totales de las completadas
+- **Endpoint:** `GET /informes/completadas` · administradores; el de sección, solo de la suya.
+- **Parámetros opcionales:** `seccion`, `tablero` (nombre), `desde` y `hasta` (fecha de creación; `hasta` no se incluye).
+- **Respuesta:** número de tarjetas (`n`), `dias` que suman, `minimo`, `mediana` y `maximo`; los mismos totales `porTablero`, `porSeccion`, `porMesCreacion` y `porMesCierre` (mes = año × 12 + mes, de 0 a 11), los `tableros` con completadas y las `ultimas` 200.
 
 ---
 
@@ -357,12 +363,24 @@ Cuerpo: `{ seccion, titulo, texto }`. El texto admite `{matricula}`, `{titulo}`,
 
 Gestiona las tarjetas archivadas tras marcar el check redondo.
 
-- `GET /api/archivadas`: Lista todas las tarjetas archivadas (soporta `?tableroId=...`; con el general, las de todos los talleres).
+Las completadas se acumulan año tras año en la misma tabla, así que nunca se envían todas: los listados van por páginas y los totales los calcula el servidor. Los índices de `tarjetas` por `archivada`, `fechaPago` y `fechaArchivado` mantienen rápidas estas consultas.
+
+- `GET /api/archivadas`: Una página de las completadas que ve el usuario, `{ tarjetas, total }`. Cada tarjeta lleva `numComentarios` y `ultimoComentario` en lugar de `comentarios`. Todos los parámetros son opcionales:
+  - `pago` (`pendientes` | `pagadas`), `seccion` (`renting` | `carroceria`), `tableroId` (con el general, todos los talleres), `empresa` (`-` para las que no la tienen).
+  - `desde` y `hasta`: fecha y hora ISO en que se completó; `hasta` no se incluye.
+  - `texto`: en el título, la descripción, la factura, la tramitación, la empresa, la columna y las etiquetas, sin distinguir mayúsculas ni acentos.
+  - `antiguasPrimero=true`, `saltar` (cuántas se tienen ya) y `limite` (50 si no se indica, 200 como máximo).
+- `GET /api/archivadas/resumen`: `{ total, pendientes, sinNumero, masAntigua, tableros, empresas }`, los totales del cobro y los valores para los filtros.
+- `GET /api/archivadas/total?tableroId=...`: `{ total }`, cuántas hay de un tablero.
+- `GET /api/archivadas/:id`: La tarjeta con todos sus comentarios.
 - `POST /api/archivadas/archivar`: Archiva la tarjeta tal como está guardada y la devuelve. `404` si ya no está en el tablero.
   - Body: `{ "tableroId": "1", "tarjetaId": "t-1" }`
 - `POST /api/archivadas/:id/restaurar`: Restaura la tarjeta en ese tablero, en su columna de origen. Con el general, en su taller.
   - Body: `{ "tableroId": "1" }`
 - `PATCH /api/archivadas/:id/pago`: Marca o desmarca como pagada (`{ "pagada": true }`). Guarda la fecha y quién lo hizo.
+- `PATCH /api/archivadas/:id/facturacion`: Cambia los datos de facturación de una completada y lo anota en su historial. Mismos permisos que el pago.
+  - Body: `{ "factura": "FAC-2026-001", "metodoTramitacion": "Peritación", "empresa": "Seguros Norte" }`. Los tres son obligatorios; vacío (`""`) para dejarlo sin indicar.
+- `GET /api/archivadas/empresas`: Empresas ya usadas en las tarjetas que ve el usuario, activas o completadas, por orden alfabético.
 - `DELETE /api/archivadas/:id`: Eliminación definitiva del archivo.
 
 ---
@@ -539,6 +557,11 @@ export interface Tarjeta {
   fechaCreacion: string | Date;
   fechaArchivado?: string | Date;
   incidencia?: string;
+  factura?: string;
+  metodoTramitacion?: string;
+  empresa?: string; // a quién se factura
+  fechaPago?: string | Date | null; // sin fecha: pendiente de pago
+  pagadaPor?: string;
   comentarios: Comentario[];
   fechaLimite?: string | null;
   asignadoA?: { id: string; nombre: string; iniciales: string; colorAvatar: string } | null;

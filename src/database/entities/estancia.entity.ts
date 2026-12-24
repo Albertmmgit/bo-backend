@@ -36,6 +36,7 @@ export class EstanciaEntity {
   desde: Date;
 
   // Vacía mientras sigue en la columna
+  @Index()
   @Column({ type: 'datetime', nullable: true })
   hasta?: Date | null;
 

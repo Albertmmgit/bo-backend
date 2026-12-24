@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { EstanciaEntity } from '../database/entities';
 import { Seccion } from '../common/interfaces';
 
+/** Una tarjeta en la columna donde está ahora. */
 export interface EstanciaInforme {
   tarjetaId: string;
   titulo: string;
@@ -14,8 +15,13 @@ export interface EstanciaInforme {
   /** Posición de la columna en su tablero; null si ya no existe. */
   orden: number | null;
   desde: Date;
-  hasta: Date | null;
   completa: boolean;
+}
+
+export interface InformeColumnas {
+  abiertas: EstanciaInforme[];
+  /** Por columna, cuántas tarjetas han pasado por ella y los días que sumaron. */
+  medidas: { columna: string; orden: number | null; n: number; dias: number }[];
 }
 
 /** Como guarda TypeORM las fechas en SQLite. */
@@ -73,34 +79,63 @@ export class EstanciasService {
       .getMany();
   }
 
-  async paraInforme(seccion: Seccion): Promise<EstanciaInforme[]> {
+  /** Tarjetas que siguen en su columna y totales de los pasos ya terminados. */
+  async paraInforme(
+    seccion: Seccion,
+    { tablero, desde, hasta }: { tablero?: string; desde?: Date; hasta?: Date },
+  ): Promise<InformeColumnas> {
     await this.actualizar();
-    const { entities, raw } = await this.estanciaRepo
-      .createQueryBuilder('e')
-      .innerJoinAndSelect('e.tarjeta', 'tarjeta')
-      .innerJoin('tableros', 'tablero', 'tablero.id = e.tableroId')
-      .leftJoin('columnas', 'columna', 'columna.id = e.columnaId')
-      .addSelect('tablero.nombre', 'tableroNombre')
-      .addSelect('columna.nombre', 'columnaActual')
-      .addSelect('columna.orden', 'columnaOrden')
-      .where('tablero.tipo = :seccion', { seccion })
-      .orderBy('e.id', 'ASC')
-      .getRawAndEntities<{
-        tableroNombre: string;
-        columnaActual: string | null;
-        columnaOrden: number | null;
-      }>();
-    return entities.map((e, i) => ({
-      tarjetaId: e.tarjetaId,
-      titulo: e.tarjeta!.titulo,
-      descripcion: e.tarjeta!.descripcion ?? '',
-      tableroId: e.tableroId,
-      tableroNombre: raw[i].tableroNombre,
-      columna: raw[i].columnaActual ?? e.columnaNombre,
-      orden: raw[i].columnaOrden,
-      desde: e.desde,
-      hasta: e.hasta ?? null,
-      completa: e.completa,
-    }));
+    const consulta = () => {
+      const qb = this.estanciaRepo
+        .createQueryBuilder('e')
+        .innerJoin('tableros', 'tablero', 'tablero.id = e.tableroId')
+        .leftJoin('columnas', 'columna', 'columna.id = e.columnaId')
+        .where('tablero.tipo = :seccion', { seccion });
+      if (tablero) qb.andWhere('tablero.nombre = :tablero', { tablero });
+      if (desde) qb.andWhere('e.desde >= :desde', { desde });
+      if (hasta) qb.andWhere('e.desde < :hasta', { hasta });
+      return qb;
+    };
+
+    const [{ entities, raw }, medidas] = await Promise.all([
+      consulta()
+        .innerJoinAndSelect('e.tarjeta', 'tarjeta')
+        .addSelect('tablero.nombre', 'tableroNombre')
+        .addSelect('columna.nombre', 'columnaActual')
+        .addSelect('columna.orden', 'columnaOrden')
+        .andWhere('e.hasta IS NULL')
+        .orderBy('e.id', 'ASC')
+        .getRawAndEntities<{
+          tableroNombre: string;
+          columnaActual: string | null;
+          columnaOrden: number | null;
+        }>(),
+      // Solo las que se han medido de principio a fin
+      consulta()
+        .select('COALESCE(columna.nombre, e.columnaNombre)', 'columna')
+        .addSelect('MIN(columna.orden)', 'orden')
+        .addSelect('COUNT(*)', 'n')
+        .addSelect(
+          'SUM(MAX(0, julianday(e.hasta) - julianday(e.desde)))',
+          'dias',
+        )
+        .andWhere('e.hasta IS NOT NULL AND e.completa = 1')
+        .groupBy('COALESCE(columna.nombre, e.columnaNombre)')
+        .getRawMany<InformeColumnas['medidas'][number]>(),
+    ]);
+    return {
+      abiertas: entities.map((e, i) => ({
+        tarjetaId: e.tarjetaId,
+        titulo: e.tarjeta!.titulo,
+        descripcion: e.tarjeta!.descripcion ?? '',
+        tableroId: e.tableroId,
+        tableroNombre: raw[i].tableroNombre,
+        columna: raw[i].columnaActual ?? e.columnaNombre,
+        orden: raw[i].columnaOrden,
+        desde: e.desde,
+        completa: e.completa,
+      })),
+      medidas,
+    };
   }
 }

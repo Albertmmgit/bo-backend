@@ -4,12 +4,58 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Like, Repository } from 'typeorm';
-import { TarjetaEntity } from '../database/entities';
-import { Tarjeta } from '../common/interfaces';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  ConPermisos,
+  esDeTaller,
+  puedeVer,
+  seccionDeTablero,
+} from '../auth/permisos';
+import { ComentarioEntity, TarjetaEntity } from '../database/entities';
+import { deSqlite } from '../common/fechas';
+import { SIN_INCIDENCIA, Tarjeta } from '../common/interfaces';
+import { patronGlob } from '../common/texto';
 import { IncidenciasTarjetaService } from '../tableros/incidencias-tarjeta.service';
+import { HistorialService } from '../tarjetas/historial.service';
+import { FacturacionDto } from './facturacion.dto';
+import { FiltrosCompletadasDto, SIN_EMPRESA } from './filtros-completadas.dto';
 import { EstanciasService } from '../tarjetas/estancias.service';
 import { TablerosService } from '../tableros/tableros.service';
+
+export type SeccionTablero = 'renting' | 'carroceria';
+
+interface ResumenComentarios {
+  total: number;
+  ultimo: { autor: string; texto: string; fecha: Date };
+}
+
+export type TarjetaCompletada = Omit<Tarjeta, 'comentarios'> & {
+  numComentarios: number;
+  ultimoComentario: ResumenComentarios['ultimo'] | null;
+};
+
+export interface CompletadaInforme {
+  tableroId: string | null;
+  tableroNombre: string | null;
+  incidencia: string | null;
+  creada: Date;
+  completada: Date | null;
+}
+
+/** Como seccionDeTablero. */
+const ES_RENTING = "(COALESCE(tarjeta.origenTableroId, '') GLOB 'r*')";
+
+/** Los datos en que se busca, separados para no encontrar un texto a caballo entre dos. */
+const TEXTO_BUSCABLE = `(${[
+  'titulo',
+  'descripcion',
+  'factura',
+  'metodoTramitacion',
+  'empresa',
+  'origenColumnaNombre',
+]
+  .map((campo) => `COALESCE(tarjeta.${campo}, '')`)
+  .join(' || char(10) || ')})`;
 
 @Injectable()
 export class ArchivadasService {
@@ -19,22 +65,247 @@ export class ArchivadasService {
     private readonly tablerosService: TablerosService,
     private readonly incidenciasService: IncidenciasTarjetaService,
     private readonly estanciasService: EstanciasService,
+    private readonly historialService: HistorialService,
   ) {}
 
-  async findAll(tableroId?: string): Promise<Tarjeta[]> {
-    if (tableroId) {
-      const general = await this.tablerosService.esGeneral(tableroId);
-      return this.tarjetaRepo.find({
-        where: { archivada: true, origenTableroId: general ? Like('r%') : tableroId },
-        order: { fechaArchivado: 'DESC' },
-        relations: ['comentarios'],
+  /**
+   * Una página de completadas. Sin los comentarios de cada una: solo cuántos hay y el último.
+   */
+  async listar(
+    usuario: ConPermisos,
+    {
+      saltar = 0,
+      limite = 50,
+      antiguasPrimero,
+      ...filtros
+    }: FiltrosCompletadasDto,
+  ): Promise<{ tarjetas: TarjetaCompletada[]; total: number }> {
+    const orden = antiguasPrimero ? 'ASC' : 'DESC';
+    const [tarjetas, total] = await (
+      await this.filtrar(usuario, filtros)
+    )
+      .orderBy('tarjeta.fechaArchivado', orden)
+      .addOrderBy('tarjeta.id', orden)
+      .skip(saltar)
+      .take(limite)
+      .getManyAndCount();
+    const comentarios = await this.resumenComentarios(
+      tarjetas.map((t) => t.id),
+    );
+    return {
+      tarjetas: tarjetas.map((t) => ({
+        ...t,
+        numComentarios: comentarios.get(t.id)?.total ?? 0,
+        ultimoComentario: comentarios.get(t.id)?.ultimo ?? null,
+      })),
+      total,
+    };
+  }
+
+  async total(usuario: ConPermisos, tableroId: string): Promise<number> {
+    return (await this.filtrar(usuario, { tableroId })).getCount();
+  }
+
+  async resumen(usuario: ConPermisos) {
+    const pendientes = () => this.filtrar(usuario, { pago: 'pendientes' });
+    const [totales, sinPagar, tableros, empresas] = await Promise.all([
+      (await this.filtrar(usuario)).getCount(),
+      (await pendientes())
+        .select('COUNT(*)', 'pendientes')
+        .addSelect(
+          "COALESCE(SUM(trim(COALESCE(tarjeta.factura, '')) = ''), 0)",
+          'sinNumero',
+        )
+        .addSelect('MIN(tarjeta.fechaArchivado)', 'masAntigua')
+        .getRawOne<{
+          pendientes: number;
+          sinNumero: number;
+          masAntigua: string | null;
+        }>(),
+      // Con MAX, SQLite toma el nombre de la última completada: el tablero pudo cambiar de nombre
+      (await this.filtrar(usuario))
+        .select('tarjeta.origenTableroId', 'id')
+        .addSelect('tarjeta.origenTableroNombre', 'nombre')
+        .addSelect('MAX(tarjeta.fechaArchivado)', 'ultima')
+        .groupBy('tarjeta.origenTableroId')
+        .getRawMany<{ id: string | null; nombre: string | null }>(),
+      (await this.filtrar(usuario))
+        .select('trim(tarjeta.empresa)', 'nombre')
+        .addSelect(`${ES_RENTING}`, 'renting')
+        .andWhere("trim(tarjeta.empresa) <> ''")
+        .distinct()
+        .getRawMany<{ nombre: string; renting: number }>(),
+    ]);
+    return {
+      total: totales,
+      pendientes: sinPagar?.pendientes ?? 0,
+      sinNumero: sinPagar?.sinNumero ?? 0,
+      masAntigua: sinPagar?.masAntigua ? deSqlite(sinPagar.masAntigua) : null,
+      tableros: tableros.map(({ id, nombre }) => ({
+        id: id ?? '',
+        nombre: nombre || 'Sin nombre',
+        seccion: seccionDeTablero(id ?? ''),
+      })),
+      empresas: empresas.map(({ nombre, renting }) => ({
+        nombre,
+        seccion: renting ? 'renting' : 'carroceria',
+      })),
+    };
+  }
+
+  /** Lo imprescindible de cada completada, para calcular los informes. */
+  async paraInformes(
+    usuario: ConPermisos,
+    seccion?: SeccionTablero,
+  ): Promise<CompletadaInforme[]> {
+    const filas = await (
+      await this.filtrar(usuario, { seccion })
+    )
+      .select('tarjeta.origenTableroId', 'tableroId')
+      .addSelect('tarjeta.origenTableroNombre', 'tableroNombre')
+      .addSelect('tarjeta.incidencia', 'incidencia')
+      .addSelect('tarjeta.fechaCreacion', 'creada')
+      .addSelect('tarjeta.fechaArchivado', 'completada')
+      .getRawMany<{
+        tableroId: string | null;
+        tableroNombre: string | null;
+        incidencia: string | null;
+        creada: string;
+        completada: string | null;
+      }>();
+    return filas.map((f) => ({
+      ...f,
+      creada: deSqlite(f.creada),
+      completada: f.completada ? deSqlite(f.completada) : null,
+    }));
+  }
+
+  /** Las últimas completadas de las que se crearon en un período. */
+  async ultimas(
+    usuario: ConPermisos,
+    {
+      seccion,
+      tablero,
+      desde,
+      hasta,
+    }: {
+      seccion?: SeccionTablero;
+      tablero?: string;
+      desde?: Date;
+      hasta?: Date;
+    },
+    limite: number,
+  ): Promise<TarjetaEntity[]> {
+    const qb = await this.filtrar(usuario, { seccion });
+    if (tablero) {
+      qb.andWhere(
+        "COALESCE(NULLIF(tarjeta.origenTableroNombre, ''), 'Sin tablero') = :tablero",
+        { tablero },
+      );
+    }
+    if (desde) qb.andWhere('tarjeta.fechaCreacion >= :desde', { desde });
+    if (hasta) qb.andWhere('tarjeta.fechaCreacion < :hasta', { hasta });
+    return qb.orderBy('tarjeta.fechaArchivado', 'DESC').limit(limite).getMany();
+  }
+
+  /** Completadas enteras, sin sus comentarios. */
+  async sinComentarios(
+    usuario: ConPermisos,
+    seccion?: SeccionTablero,
+    { soloConIncidencia = false } = {},
+  ): Promise<TarjetaEntity[]> {
+    const qb = await this.filtrar(usuario, { seccion });
+    if (soloConIncidencia) {
+      qb.andWhere('tarjeta.incidencia <> :sin', { sin: SIN_INCIDENCIA });
+    }
+    return qb.orderBy('tarjeta.fechaArchivado', 'DESC').getMany();
+  }
+
+  /** Completadas que ve el usuario y cumplen los filtros. */
+  async filtrar(
+    usuario: ConPermisos,
+    {
+      pago,
+      seccion,
+      tableroId,
+      empresa,
+      desde,
+      hasta,
+      texto,
+    }: FiltrosCompletadasDto = {},
+  ): Promise<SelectQueryBuilder<TarjetaEntity>> {
+    const qb = this.tarjetaRepo
+      .createQueryBuilder('tarjeta')
+      .where('tarjeta.archivada = 1');
+
+    // Los mismos permisos que puedeVerTablero
+    if (!puedeVer(usuario, 'renting')) qb.andWhere(`NOT ${ES_RENTING}`);
+    if (!puedeVer(usuario, 'carroceria')) qb.andWhere(ES_RENTING);
+    if (esDeTaller(usuario)) {
+      qb.andWhere('tarjeta.origenTableroId = :suTaller', {
+        suTaller: usuario.tableroId ?? '',
       });
     }
-    return this.tarjetaRepo.find({
-      where: { archivada: true },
-      order: { fechaArchivado: 'DESC' },
-      relations: ['comentarios'],
-    });
+
+    if (pago) {
+      qb.andWhere(
+        `tarjeta.fechaPago IS ${pago === 'pagadas' ? 'NOT ' : ''}NULL`,
+      );
+    }
+    if (seccion) {
+      qb.andWhere(seccion === 'renting' ? ES_RENTING : `NOT ${ES_RENTING}`);
+    }
+    if (tableroId) {
+      if (await this.tablerosService.esGeneral(tableroId)) {
+        qb.andWhere(ES_RENTING);
+      } else {
+        qb.andWhere('tarjeta.origenTableroId = :tableroId', { tableroId });
+      }
+    }
+    if (empresa) {
+      qb.andWhere("trim(COALESCE(tarjeta.empresa, '')) GLOB :empresa", {
+        empresa: empresa === SIN_EMPRESA ? '' : patronGlob(empresa),
+      });
+    }
+    if (desde) qb.andWhere('tarjeta.fechaArchivado >= :desde', { desde });
+    if (hasta) qb.andWhere('tarjeta.fechaArchivado < :hasta', { hasta });
+    if (texto && patronGlob(texto)) {
+      qb.andWhere(
+        `(${TEXTO_BUSCABLE} GLOB :texto OR EXISTS (
+          SELECT 1 FROM json_each(CASE WHEN json_valid(tarjeta.etiquetas) THEN tarjeta.etiquetas END) etiqueta
+          WHERE json_extract(etiqueta.value, '$.texto') GLOB :texto
+        ))`,
+        { texto: `*${patronGlob(texto)}*` },
+      );
+    }
+    return qb;
+  }
+
+  private async resumenComentarios(ids: string[]) {
+    if (!ids.length) return new Map<string, ResumenComentarios>();
+    // Con MAX, SQLite toma el autor y el texto del último
+    const filas = await this.tarjetaRepo.manager
+      .createQueryBuilder(ComentarioEntity, 'c')
+      .select('c.tarjetaId', 'tarjetaId')
+      .addSelect('c.autor', 'autor')
+      .addSelect('c.texto', 'texto')
+      .addSelect('MAX(c.fecha)', 'fecha')
+      .addSelect('COUNT(*)', 'total')
+      .where('c.tarjetaId IN (:...ids)', { ids })
+      .groupBy('c.tarjetaId')
+      .getRawMany<{
+        tarjetaId: string;
+        autor: string;
+        texto: string;
+        fecha: string;
+        total: number;
+      }>();
+    return new Map<string, ResumenComentarios>(
+      filas.map(({ tarjetaId, autor, texto, fecha, total }) => [
+        tarjetaId,
+        { total, ultimo: { autor, texto, fecha: deSqlite(fecha) } },
+      ]),
+    );
   }
 
   async findById(id: string): Promise<TarjetaEntity> {
@@ -51,7 +322,10 @@ export class ArchivadasService {
    * el seguimiento.
    */
   async archive(tableroId: string, tarjetaId: string): Promise<Tarjeta> {
-    const suTablero = await this.tablerosService.tableroDe(tableroId, tarjetaId);
+    const suTablero = await this.tablerosService.tableroDe(
+      tableroId,
+      tarjetaId,
+    );
     const { columna } =
       (await this.tarjetaRepo.findOne({
         where: {
@@ -84,7 +358,9 @@ export class ArchivadasService {
       relations: ['comentarios'],
     });
     if (!tarjeta) {
-      throw new NotFoundException(`Tarjeta archivada ${tarjetaId} no encontrada`);
+      throw new NotFoundException(
+        `Tarjeta archivada ${tarjetaId} no encontrada`,
+      );
     }
 
     // Desde el tablero general, cada una vuelve a su taller
@@ -137,6 +413,42 @@ export class ArchivadasService {
       throw new NotFoundException(`Tarjeta archivada ${id} no encontrada`);
     }
     return pago;
+  }
+
+  /** Factura, tramitación y empresa de una tarjeta ya completada. */
+  async cambiarFacturacion(
+    id: string,
+    { factura, metodoTramitacion, empresa }: FacturacionDto,
+    usuario: string,
+  ) {
+    const datos = { factura, metodoTramitacion, empresa };
+    const res = await this.tarjetaRepo.update({ id, archivada: true }, datos);
+    if (!res.affected) {
+      throw new NotFoundException(`Tarjeta archivada ${id} no encontrada`);
+    }
+    await this.historialService.anotar(
+      id,
+      `Datos de facturación: factura ${factura || 'sin indicar'}, tramitación ${metodoTramitacion || 'sin indicar'}, empresa ${empresa || 'sin indicar'}.`,
+      usuario,
+    );
+    return datos;
+  }
+
+  async empresas(visible: (tableroId: string) => boolean): Promise<string[]> {
+    const usadas = await this.tarjetaRepo
+      .createQueryBuilder('tarjeta')
+      .leftJoin('tarjeta.columna', 'columna')
+      .leftJoin('columna.tablero', 'tablero')
+      .select('tarjeta.empresa', 'empresa')
+      .addSelect('COALESCE(tablero.id, tarjeta.origenTableroId)', 'tableroId')
+      .where("tarjeta.empresa <> ''")
+      .distinct()
+      .getRawMany<{ empresa: string; tableroId: string }>();
+    return [
+      ...new Set(
+        usadas.filter((u) => visible(u.tableroId)).map((u) => u.empresa),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'es'));
   }
 
   async delete(id: string): Promise<{ success: boolean }> {
