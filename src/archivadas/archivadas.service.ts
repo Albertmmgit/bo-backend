@@ -17,8 +17,9 @@ import { SIN_INCIDENCIA, Tarjeta } from '../common/interfaces';
 import { patronGlob } from '../common/texto';
 import { IncidenciasTarjetaService } from '../tableros/incidencias-tarjeta.service';
 import { HistorialService } from '../tarjetas/historial.service';
+import { CatalogoTramitacionesService } from '../tramitaciones/tramitaciones.service';
 import { FacturacionDto } from './facturacion.dto';
-import { FiltrosCompletadasDto, SIN_EMPRESA } from './filtros-completadas.dto';
+import { FiltrosCompletadasDto, SIN_INDICAR } from './filtros-completadas.dto';
 import { EstanciasService } from '../tarjetas/estancias.service';
 import { TablerosService } from '../tableros/tableros.service';
 
@@ -48,10 +49,10 @@ const ES_RENTING = "(COALESCE(tarjeta.origenTableroId, '') GLOB 'r*')";
 /** Los datos en que se busca, separados para no encontrar un texto a caballo entre dos. */
 const TEXTO_BUSCABLE = `(${[
   'titulo',
-  'descripcion',
   'factura',
   'metodoTramitacion',
   'empresa',
+  'taller',
   'origenColumnaNombre',
 ]
   .map((campo) => `COALESCE(tarjeta.${campo}, '')`)
@@ -66,6 +67,7 @@ export class ArchivadasService {
     private readonly incidenciasService: IncidenciasTarjetaService,
     private readonly estanciasService: EstanciasService,
     private readonly historialService: HistorialService,
+    private readonly catalogoTramitaciones: CatalogoTramitacionesService,
   ) {}
 
   /**
@@ -107,8 +109,21 @@ export class ArchivadasService {
   }
 
   async resumen(usuario: ConPermisos) {
+    /** Valores distintos de un campo, para los filtros. */
+    const usados = async (campo: 'empresa' | 'taller') =>
+      (await this.filtrar(usuario))
+        .select(`trim(tarjeta.${campo})`, 'nombre')
+        .addSelect(`${ES_RENTING}`, 'renting')
+        .andWhere(`trim(tarjeta.${campo}) <> ''`)
+        .distinct()
+        .getRawMany<{ nombre: string; renting: number }>();
+    const conSeccion = (valores: { nombre: string; renting: number }[]) =>
+      valores.map(({ nombre, renting }) => ({
+        nombre,
+        seccion: renting ? 'renting' : 'carroceria',
+      }));
     const pendientes = () => this.filtrar(usuario, { pago: 'pendientes' });
-    const [totales, sinPagar, tableros, empresas] = await Promise.all([
+    const [totales, sinPagar, tableros, empresas, talleres] = await Promise.all([
       (await this.filtrar(usuario)).getCount(),
       (await pendientes())
         .select('COUNT(*)', 'pendientes')
@@ -129,12 +144,8 @@ export class ArchivadasService {
         .addSelect('MAX(tarjeta.fechaArchivado)', 'ultima')
         .groupBy('tarjeta.origenTableroId')
         .getRawMany<{ id: string | null; nombre: string | null }>(),
-      (await this.filtrar(usuario))
-        .select('trim(tarjeta.empresa)', 'nombre')
-        .addSelect(`${ES_RENTING}`, 'renting')
-        .andWhere("trim(tarjeta.empresa) <> ''")
-        .distinct()
-        .getRawMany<{ nombre: string; renting: number }>(),
+      usados('empresa'),
+      usados('taller'),
     ]);
     return {
       total: totales,
@@ -146,10 +157,8 @@ export class ArchivadasService {
         nombre: nombre || 'Sin nombre',
         seccion: seccionDeTablero(id ?? ''),
       })),
-      empresas: empresas.map(({ nombre, renting }) => ({
-        nombre,
-        seccion: renting ? 'renting' : 'carroceria',
-      })),
+      empresas: conSeccion(empresas),
+      talleres: conSeccion(talleres),
     };
   }
 
@@ -229,6 +238,7 @@ export class ArchivadasService {
       seccion,
       tableroId,
       empresa,
+      taller,
       desde,
       hasta,
       texto,
@@ -262,9 +272,10 @@ export class ArchivadasService {
         qb.andWhere('tarjeta.origenTableroId = :tableroId', { tableroId });
       }
     }
-    if (empresa) {
-      qb.andWhere("trim(COALESCE(tarjeta.empresa, '')) GLOB :empresa", {
-        empresa: empresa === SIN_EMPRESA ? '' : patronGlob(empresa),
+    for (const [campo, valor] of Object.entries({ empresa, taller })) {
+      if (!valor) continue;
+      qb.andWhere(`trim(COALESCE(tarjeta.${campo}, '')) GLOB :${campo}`, {
+        [campo]: valor === SIN_INDICAR ? '' : patronGlob(valor),
       });
     }
     if (desde) qb.andWhere('tarjeta.fechaArchivado >= :desde', { desde });
@@ -421,6 +432,12 @@ export class ArchivadasService {
     { factura, metodoTramitacion, empresa }: FacturacionDto,
     usuario: string,
   ) {
+    const tarjeta = await this.findById(id);
+    await this.catalogoTramitaciones.comprobarCambio(
+      seccionDeTablero(tarjeta.origenTableroId),
+      metodoTramitacion,
+      tarjeta.metodoTramitacion,
+    );
     const datos = { factura, metodoTramitacion, empresa };
     const res = await this.tarjetaRepo.update({ id, archivada: true }, datos);
     if (!res.affected) {

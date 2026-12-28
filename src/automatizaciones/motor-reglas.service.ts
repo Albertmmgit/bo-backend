@@ -5,7 +5,7 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, LessThan, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { fechaLocal, hoy, sumarDias } from '../common/fechas';
 import {
   AccionAutomatica,
@@ -123,11 +123,7 @@ export class MotorReglasService
       await this.estanciasService.actualizar();
 
       const reglas = await this.reglaRepo.find({
-        where: {
-          activa: true,
-          disparador: In(['dias_en_columna', 'plazo_vencido']),
-        },
-        relations: { tablero: true },
+        where: { activa: true, disparador: 'dias_en_columna' },
         loadEagerRelations: false,
         order: { fechaCreacion: 'ASC', id: 'ASC' },
       });
@@ -156,29 +152,12 @@ export class MotorReglasService
   private async buscarCumplidas(
     regla: AutomatizacionEntity,
   ): Promise<{ tarjetaId: string; clave: string }[]> {
-    const cumplidas =
-      regla.disparador === 'dias_en_columna'
-        ? (await this.estanciasService.enColumna(regla.columnaId!))
-            .filter((e) => sumarDias(fechaLocal(e.desde), regla.dias!) <= hoy())
-            .map((e) => ({
-              tarjetaId: e.tarjetaId,
-              clave: `${regla.dias}:${e.desde.toISOString()}`,
-            }))
-        : (
-            await this.tarjetaRepo.find({
-              select: { id: true, fechaLimite: true },
-              where: {
-                archivada: false,
-                columna: {
-                  tablero: regla.tablero!.general
-                    ? { tipo: regla.tablero!.tipo }
-                    : { id: regla.tableroId },
-                },
-                fechaLimite: LessThan(hoy()),
-              },
-              loadEagerRelations: false,
-            })
-          ).map((t) => ({ tarjetaId: t.id, clave: t.fechaLimite! }));
+    const cumplidas = (await this.estanciasService.enColumna(regla.columnaId!))
+      .filter((e) => sumarDias(fechaLocal(e.desde), regla.dias!) <= hoy())
+      .map((e) => ({
+        tarjetaId: e.tarjetaId,
+        clave: `${regla.dias}:${e.desde.toISOString()}`,
+      }));
 
     const aplicadas = new Set(
       (await this.aplicadaRepo.findBy({ reglaId: regla.id })).map(
@@ -300,18 +279,6 @@ export class MotorReglasService
         return `Etiqueta «${etiqueta.texto}» ${poner ? 'añadida' : 'quitada'}.`;
       }
 
-      case 'prioridad':
-        if (tarjeta.prioridad === accion.prioridad) return null;
-        cambiar({ prioridad: accion.prioridad });
-        return `Prioridad cambiada a ${accion.prioridad}.`;
-
-      case 'fecha_limite': {
-        const fechaLimite = sumarDias(hoy(), accion.dias);
-        if (tarjeta.fechaLimite === fechaLimite) return null;
-        cambiar({ fechaLimite });
-        return `Fecha límite cambiada al ${fechaLimite.split('-').reverse().join('/')}.`;
-      }
-
       case 'asignar': {
         if (tarjeta.asignadoA?.id === accion.usuarioId) return null;
         const persona = await this.asignacionService.buscarAsignable(
@@ -363,9 +330,7 @@ export class MotorReglasService
         ctx.despues.push(() =>
           this.tareasService.crearAutomatica({
             titulo: accion.texto,
-            notas: [tarjeta.titulo, tarjeta.descripcion]
-              .filter(Boolean)
-              .join(' · '),
+            notas: tarjeta.titulo,
             fecha: sumarDias(hoy(), accion.dias),
             asignadaAId: persona.id,
             asignadaANombre: persona.nombre,
@@ -398,7 +363,6 @@ export class MotorReglasService
     if (disparador === 'incidencia') {
       return `Al anotarse la incidencia «${tarjeta.incidencia}»`;
     }
-    if (disparador === 'plazo_vencido') return 'Al vencer la fecha límite';
     if (disparador === 'dias_en_columna') {
       return `Al llevar ${dias} ${dias === 1 ? 'día' : 'días'} en «${tarjeta.columna!.nombre}»`;
     }

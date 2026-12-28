@@ -11,7 +11,6 @@ import { DIAS_PARADA } from '../common/plazos';
 import {
   AvisoResuelta,
   Mencion,
-  Prioridad,
   Seccion,
 } from '../common/interfaces';
 import {
@@ -19,7 +18,10 @@ import {
   TarjetaEntity,
   UsuarioEntity,
 } from '../database/entities';
-import { IncidenciasService } from '../garantias/incidencias.service';
+import {
+  IncidenciasService,
+  referenciaDe,
+} from '../garantias/incidencias.service';
 import { IncidenciasTarjetaService } from '../tableros/incidencias-tarjeta.service';
 import { TablerosService } from '../tableros/tableros.service';
 import { UsuariosService } from '../usuarios/usuarios.service';
@@ -29,13 +31,12 @@ const MS_DIA = 86_400_000;
 export interface TarjetaPendiente {
   id: string;
   titulo: string;
-  descripcion: string;
-  prioridad: Prioridad;
+  /** A quién se factura. */
+  empresa: string;
   tableroId: string;
   tableroNombre: string;
   seccion: Seccion;
   columna: string;
-  fechaLimite: string | null;
   asignadaA: Mencion | null;
   /** Último cambio o comentario. */
   fechaActividad: Date;
@@ -47,6 +48,7 @@ export interface IncidenciaPendiente {
   id: string;
   seccion: Seccion;
   titulo: string;
+  /** Observaciones de la incidencia de garantía; vacío en las tarjetas. */
   descripcion: string;
   incidencia: string;
   fechaDeteccion: string | Date;
@@ -181,6 +183,7 @@ export class MiDiaService {
     const tarjetas = await this.tarjetaRepo.find({
       where: { archivada: false },
       relations: { columna: { tablero: true } },
+      order: { fechaCreacion: 'ASC', id: 'ASC' },
       loadEagerRelations: false,
     });
     return tarjetas
@@ -194,21 +197,18 @@ export class MiDiaService {
         return {
           id: t.id,
           titulo: t.titulo,
-          descripcion: t.descripcion ?? '',
-          prioridad: t.prioridad,
+          empresa: t.empresa ?? '',
           tableroId: tablero.id,
           tableroNombre: tablero.nombre,
           seccion: tablero.tipo,
           columna: nombre,
-          fechaLimite: t.fechaLimite ?? null,
           asignadaA: t.asignadoA
             ? { id: t.asignadoA.id, nombre: t.asignadoA.nombre }
             : null,
           fechaActividad,
           diasParada: dias >= DIAS_PARADA ? dias : 0,
         };
-      })
-      .sort(porFechaLimite);
+      });
   }
 
   async incidenciasPendientes(): Promise<IncidenciaPendiente[]> {
@@ -224,7 +224,7 @@ export class MiDiaService {
           id: i.id,
           seccion: i.tableroTipo,
           titulo: i.tarjetaTitulo,
-          descripcion: i.tarjetaDescripcion,
+          descripcion: '',
           incidencia: i.incidencia,
           fechaDeteccion: i.fechaDeteccion,
           fechaLimite: i.fechaLimite,
@@ -242,7 +242,7 @@ export class MiDiaService {
           ultimoComentario: i.ultimoComentario,
         })),
       ...deGarantias
-        .filter((i) => i.estado === 'PENDIENTE')
+        .filter((i) => i.pendiente)
         .map((i) => {
           const ultimo = i.comentarios.reduce<ComentarioEntity | null>(
             (a, c) => (!a || c.fecha > a.fecha ? c : a),
@@ -251,7 +251,7 @@ export class MiDiaService {
           return {
             id: i.id,
             seccion: 'garantias' as const,
-            titulo: i.expediente || `O/R ${i.or}`,
+            titulo: referenciaDe(i),
             descripcion: i.observaciones,
             incidencia: i.incidencia,
             fechaDeteccion: i.fecha,
@@ -274,8 +274,8 @@ export class MiDiaService {
   }
 }
 
-/** Lo más urgente primero; sin fecha, al final. */
+/** Lo más urgente primero. */
 const porFechaLimite = (
-  a: { fechaLimite: string | null },
-  b: { fechaLimite: string | null },
-): number => (a.fechaLimite ?? '9999').localeCompare(b.fechaLimite ?? '9999');
+  a: { fechaLimite: string },
+  b: { fechaLimite: string },
+): number => a.fechaLimite.localeCompare(b.fechaLimite);

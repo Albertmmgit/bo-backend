@@ -11,8 +11,8 @@ import {
   Min,
 } from 'class-validator';
 
-/** Valor de `empresa` para buscar las que no la tienen indicada. */
-export const SIN_EMPRESA = '-';
+/** Valor de `empresa` o `taller` para buscar las que no lo tienen indicado. */
+export const SIN_INDICAR = '-';
 
 export class FiltrosCompletadasDto {
   @IsOptional()
@@ -33,6 +33,12 @@ export class FiltrosCompletadasDto {
   @IsString()
   @MaxLength(150)
   empresa?: string;
+
+  /** Número de taller. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  taller?: string;
 
   /** Completadas a partir de este momento. */
   @IsOptional()

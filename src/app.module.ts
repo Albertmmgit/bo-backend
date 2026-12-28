@@ -8,6 +8,7 @@ import { GarantiasModule } from './garantias/garantias.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { AuthModule } from './auth/auth.module';
 import { IncidenciasModule } from './incidencias/incidencias.module';
+import { TramitacionesModule } from './tramitaciones/tramitaciones.module';
 import { InformesModule } from './informes/informes.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { MiDiaModule } from './mi-dia/mi-dia.module';
@@ -27,6 +28,7 @@ import { DatabaseModule } from './database/database.module';
     GarantiasModule,
     UsuariosModule,
     IncidenciasModule,
+    TramitacionesModule,
     InformesModule,
     NotificacionesModule,
     MiDiaModule,

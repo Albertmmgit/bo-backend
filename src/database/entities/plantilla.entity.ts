@@ -14,7 +14,7 @@ export class PlantillaEntity {
   @Column({ type: 'varchar', length: 80 })
   titulo: string;
 
-  // Admite datos entre llaves, como {matricula}, que rellena la pantalla
+  // Admite datos entre llaves, como {titulo}, que rellena la pantalla
   @Column({ type: 'text' })
   texto: string;
 }

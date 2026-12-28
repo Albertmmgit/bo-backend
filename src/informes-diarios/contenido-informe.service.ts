@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { esDeTaller, puedeVer, puedeVerEn } from '../auth/permisos';
-import { hoy, sumarDias } from '../common/fechas';
 import {
   ContenidoInforme,
   InformeDiarioEntity,
@@ -12,9 +11,6 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service'
 import { TareasService } from '../tareas/tareas.service';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { Bloque, Resumen, redactar } from './redactar-informe';
-
-/** Las tarjetas que vencen más tarde no se incluyen todavía. */
-const DIAS_PROXIMAS = 2;
 
 /** Reúne lo que recibe una persona en un informe, sin salir de lo que puede ver. */
 @Injectable()
@@ -62,18 +58,6 @@ export class ContenidoInformeService {
         puedeVerEn(destinatario, t.seccion, t.tableroId) &&
         entra(t.asignadaA ? [t.asignadaA.id] : [], t.seccion),
     );
-    const enFila = (t: (typeof tarjetas)[number], extra = '') => ({
-      titulo: t.titulo,
-      detalle: [
-        t.descripcion,
-        t.tableroNombre,
-        t.columna,
-        conNombre && (t.asignadaA?.nombre ?? 'Sin asignar'),
-        extra,
-      ],
-      fechaLimite: t.fechaLimite,
-      enlace: enlaceTarjeta(t.seccion, t.tableroId, t.id),
-    });
 
     const bloques: Record<Exclude<ContenidoInforme, 'menciones'>, Bloque> = {
       tareas: {
@@ -110,20 +94,22 @@ export class ContenidoInformeService {
             enlace: `${base}/mi-dia`,
           })),
       },
-      tarjetas: {
-        titulo: `Tarjetas vencidas o que vencen en ${DIAS_PROXIMAS} días`,
-        filas: tarjetas
-          .filter(
-            (t) =>
-              t.fechaLimite && t.fechaLimite <= sumarDias(hoy(), DIAS_PROXIMAS),
-          )
-          .map((t) => enFila(t)),
-      },
       paradas: {
         titulo: 'Tarjetas paradas',
         filas: tarjetas
           .filter((t) => t.diasParada)
-          .map((t) => enFila(t, `${t.diasParada} días sin cambios`)),
+          .map((t) => ({
+            titulo: t.titulo,
+            detalle: [
+              t.empresa,
+              t.tableroNombre,
+              t.columna,
+              conNombre && (t.asignadaA?.nombre ?? 'Sin asignar'),
+              `${t.diasParada} días sin cambios`,
+            ],
+            fechaLimite: null,
+            enlace: enlaceTarjeta(t.seccion, t.tableroId, t.id),
+          })),
       },
       incidencias: {
         titulo: 'Incidencias pendientes',

@@ -8,7 +8,8 @@ import { Seccion } from '../common/interfaces';
 export interface EstanciaInforme {
   tarjetaId: string;
   titulo: string;
-  descripcion: string;
+  /** A quién se factura. */
+  empresa: string;
   tableroId: string;
   tableroNombre: string;
   columna: string;
@@ -127,7 +128,7 @@ export class EstanciasService {
       abiertas: entities.map((e, i) => ({
         tarjetaId: e.tarjetaId,
         titulo: e.tarjeta!.titulo,
-        descripcion: e.tarjeta!.descripcion ?? '',
+        empresa: e.tarjeta!.empresa ?? '',
         tableroId: e.tableroId,
         tableroNombre: raw[i].tableroNombre,
         columna: raw[i].columnaActual ?? e.columnaNombre,

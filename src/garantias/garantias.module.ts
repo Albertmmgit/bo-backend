@@ -4,9 +4,12 @@ import { GarantiasController } from './garantias.controller';
 import { GarantiasService } from './garantias.service';
 import { IncidenciasController } from './incidencias.controller';
 import { IncidenciasService } from './incidencias.service';
+import { PwaController } from './pwa.controller';
+import { PwaService } from './pwa.service';
 import {
   ExpedienteGarantiaEntity,
   IncidenciaGarantiaEntity,
+  PwaGarantiaEntity,
 } from '../database/entities';
 import { IncidenciasModule } from '../incidencias/incidencias.module';
 import { ComentariosModule } from '../comentarios/comentarios.module';
@@ -16,12 +19,13 @@ import { ComentariosModule } from '../comentarios/comentarios.module';
     TypeOrmModule.forFeature([
       ExpedienteGarantiaEntity,
       IncidenciaGarantiaEntity,
+      PwaGarantiaEntity,
     ]),
     ComentariosModule,
     IncidenciasModule,
   ],
-  controllers: [GarantiasController, IncidenciasController],
-  providers: [GarantiasService, IncidenciasService],
+  controllers: [GarantiasController, IncidenciasController, PwaController],
+  providers: [GarantiasService, IncidenciasService, PwaService],
   exports: [GarantiasService, IncidenciasService],
 })
 export class GarantiasModule {}

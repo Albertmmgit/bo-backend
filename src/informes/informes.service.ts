@@ -37,7 +37,7 @@ export interface ResumenCompletadas extends Acumulado {
   ultimas: {
     id: string;
     titulo: string;
-    descripcion: string;
+    empresa: string;
     tablero: string;
     columna: string;
     creada: Date;
@@ -57,7 +57,7 @@ export interface ReportMetric {
 export interface TarjetaTiempoItem {
   id: string;
   titulo: string;
-  descripcion?: string;
+  empresa?: string;
   modulo: 'Carrocería' | 'Renting';
   origenTablero: string;
   origenColumna: string;
@@ -78,12 +78,11 @@ export interface EstadisticaIncidencia {
 export interface TarjetaIncidenciaItem {
   id: string;
   titulo: string;
-  descripcion?: string;
+  empresa?: string;
   modulo: 'Carrocería' | 'Renting';
   origen: string;
   incidencia: string;
   estado: 'Activa' | 'Archivada';
-  prioridad: string;
 }
 
 @Injectable()
@@ -181,7 +180,7 @@ export class InformesService {
       ultimas: ultimas.map((t) => ({
         id: t.id,
         titulo: t.titulo,
-        descripcion: t.descripcion ?? '',
+        empresa: t.empresa ?? '',
         tablero: nombreDe(t.origenTableroNombre),
         columna: t.origenColumnaNombre || '—',
         creada: t.fechaCreacion,
@@ -302,7 +301,7 @@ export class InformesService {
       return {
         id: t.id,
         titulo: t.titulo,
-        descripcion: t.descripcion,
+        empresa: t.empresa,
         modulo: this.determinarModulo(t),
         origenTablero: t.origenTableroNombre || 'Tablero',
         origenColumna: t.origenColumnaNombre || 'Completado',
@@ -332,12 +331,11 @@ export class InformesService {
         itemsConIncidencia.push({
           id: t.id,
           titulo: t.titulo,
-          descripcion: t.descripcion,
+          empresa: t.empresa,
           modulo: this.determinarModulo(t),
           origen: `${t.origenTableroNombre || 'Tablero'} / ${t.origenColumnaNombre || 'Columna'}`,
           incidencia: t.incidencia,
           estado: 'Activa',
-          prioridad: t.prioridad,
         });
       }
     }
@@ -348,12 +346,11 @@ export class InformesService {
         itemsConIncidencia.push({
           id: t.id,
           titulo: t.titulo,
-          descripcion: t.descripcion,
+          empresa: t.empresa,
           modulo: this.determinarModulo(t),
           origen: `${t.origenTableroNombre || 'Tablero'} / ${t.origenColumnaNombre || 'Completado'}`,
           incidencia: t.incidencia,
           estado: 'Archivada',
-          prioridad: t.prioridad,
         });
       }
     }

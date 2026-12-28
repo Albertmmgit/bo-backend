@@ -3,7 +3,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsHexColor,
-  IsIn,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
@@ -13,12 +12,12 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import {
-  PRIORIDADES,
-  Prioridad,
-} from '../../common/interfaces';
 import { Omitible } from '../../common/omitible';
+import { TITULO_OR, comoTituloOr } from '../../common/orden-reparacion';
 import { recortar } from '../../common/recortar';
+
+const MENSAJE_OR =
+  'Escribe el número de la OR, sin espacios. Por ejemplo: OR: 12345.';
 
 class EtiquetaTarjetaDto {
   @IsString()
@@ -41,17 +40,8 @@ class DatosTarjetaDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000, { message: 'La descripción corta es demasiado larga.' })
-  descripcion?: string;
-
-  @IsOptional()
-  @IsString()
   @MaxLength(20000, { message: 'La descripción es demasiado larga.' })
   descripcionDetalle?: string;
-
-  @IsOptional()
-  @IsIn(PRIORIDADES, { message: 'La prioridad no es válida.' })
-  prioridad?: Prioridad;
 
   @IsOptional()
   @IsString()
@@ -72,7 +62,7 @@ class DatosTarjetaDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(150, { message: 'El método de tramitación es demasiado largo.' })
+  @MaxLength(150, { message: 'La forma de tramitación es demasiado larga.' })
   metodoTramitacion?: string;
 
   @Omitible()
@@ -81,21 +71,20 @@ class DatosTarjetaDto {
   @MaxLength(150, { message: 'El nombre de la empresa es demasiado largo.' })
   empresa?: string;
 
+  @Omitible()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(20, { message: 'El número de taller es demasiado largo.' })
+  taller?: string;
+
   @IsOptional()
   @IsISO8601()
   fechaCreacion?: string;
-
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha límite no es válida.' })
-  @IsISO8601({ strict: true }, { message: 'La fecha límite no es válida.' })
-  fechaLimite?: string | null;
 }
 
 export class TarjetaDto extends DatosTarjetaDto {
-  @Transform(recortar)
-  @IsString()
-  @IsNotEmpty({ message: 'La tarjeta necesita un título.' })
-  @MaxLength(255, { message: 'El título es demasiado largo.' })
+  @Transform(comoTituloOr)
+  @Matches(TITULO_OR, { message: MENSAJE_OR })
   titulo: string;
 
   /** Taller donde se crea, si se hace desde el tablero general. */
@@ -106,10 +95,8 @@ export class TarjetaDto extends DatosTarjetaDto {
 
 export class ActualizarTarjetaDto extends DatosTarjetaDto {
   @IsOptional()
-  @Transform(recortar)
-  @IsString()
-  @IsNotEmpty({ message: 'La tarjeta necesita un título.' })
-  @MaxLength(255, { message: 'El título es demasiado largo.' })
+  @Transform(comoTituloOr)
+  @Matches(TITULO_OR, { message: MENSAJE_OR })
   titulo?: string;
 }
 

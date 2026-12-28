@@ -9,6 +9,7 @@ export interface Bloque {
     titulo: string;
     /** Los vacíos se omiten. */
     detalle: (string | false | null | undefined)[];
+    /** Null en lo que no tiene plazo. */
     fechaLimite: string | null;
     enlace: string;
   }[];
@@ -21,7 +22,7 @@ export interface Resumen {
 }
 
 const plazo = (fecha: string | null): string => {
-  if (!fecha) return 'Sin plazo';
+  if (!fecha) return '';
   if (fecha === hoy()) return 'Hoy';
   if (fecha === sumarDias(hoy(), 1)) return 'Mañana';
   const texto = fecha.split('-').reverse().join('/');
@@ -59,7 +60,7 @@ export function redactar(
         `${s.titulo.toUpperCase()} (${s.total})`,
         ...s.filas.map(
           (f) =>
-            `- ${f.titulo}${f.detalle ? ` (${f.detalle})` : ''}: ${plazo(f.fechaLimite)}\n  ${f.enlace}`,
+            `- ${f.titulo}${f.detalle ? ` (${f.detalle})` : ''}${f.fechaLimite ? `: ${plazo(f.fechaLimite)}` : ''}\n  ${f.enlace}`,
         ),
         s.resto,
       ]

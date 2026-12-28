@@ -8,7 +8,7 @@ import {
 } from 'typeorm';
 import { ColumnaEntity } from './columna.entity';
 import { ComentarioEntity } from './comentario.entity';
-import { Etiqueta, Prioridad, UsuarioAsignado } from '../../common/interfaces';
+import { Etiqueta, UsuarioAsignado } from '../../common/interfaces';
 
 // Para que las completadas, que se acumulan año tras año, no hagan lentos los listados
 @Index(['archivada', 'fechaArchivado'])
@@ -18,11 +18,9 @@ export class TarjetaEntity {
   @PrimaryColumn({ type: 'varchar', length: 50 })
   id: string;
 
+  // «OR: » y el número de la orden de reparación
   @Column({ type: 'varchar', length: 255 })
   titulo: string;
-
-  @Column({ type: 'text', nullable: true })
-  descripcion?: string;
 
   @Column({ type: 'text', nullable: true })
   descripcionDetalle?: string;
@@ -30,15 +28,8 @@ export class TarjetaEntity {
   @Column({ type: 'simple-json', nullable: true })
   etiquetas: Etiqueta[];
 
-  @Column({ type: 'varchar', length: 20, default: 'media' })
-  prioridad: Prioridad;
-
   @Column({ type: 'datetime' })
   fechaCreacion: Date;
-
-  // AAAA-MM-DD. Sin fecha: no tiene plazo
-  @Column({ type: 'varchar', length: 10, nullable: true })
-  fechaLimite?: string | null;
 
   // Último cambio o comentario, para detectar las que están paradas
   @Column({ type: 'datetime', nullable: true })
@@ -78,6 +69,10 @@ export class TarjetaEntity {
 
   @Column({ type: 'varchar', length: 150, nullable: true })
   metodoTramitacion?: string;
+
+  // Número de taller, como 501 o B01. Llega con la carga de datos
+  @Column({ type: 'varchar', length: 20, default: '' })
+  taller?: string;
 
   // A quién se factura
   @Column({ type: 'varchar', length: 150, default: '' })

@@ -5,41 +5,59 @@ import {
   IsArray,
   IsIn,
   IsNotEmpty,
-  IsNumber,
   IsString,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { Omitible } from '../../common/omitible';
-import { Type } from 'class-transformer';
-import { ESTADOS_ENVIO, EstadoEnvio } from '../../common/interfaces';
+import { recortar } from '../../common/recortar';
+import {
+  ESTADOS_ENVIO,
+  EstadoEnvio,
+  TipoGarantia,
+} from '../../common/interfaces';
 
 const MAX_FILAS = 5000;
 
-const Texto = () => applyDecorators(IsString(), MaxLength(5000));
+/** Se puede omitir; sin espacios sobrantes, para que la OR se encuentre entre pestañas. */
+export const Texto = (max = 5000) =>
+  applyDecorators(
+    Omitible(),
+    Transform(recortar),
+    IsString(),
+    MaxLength(max),
+  );
+
+/** Las filas de un Excel. */
+export const Filas = (tipo: () => new () => object) =>
+  applyDecorators(
+    IsArray(),
+    ArrayNotEmpty({ message: 'El archivo no contiene filas.' }),
+    ArrayMaxSize(MAX_FILAS),
+    ValidateNested({ each: true }),
+    Type(tipo),
+  );
 
 /** El envío no se cambia aquí, sino con `estado-envio`. */
-class DatosExpedienteDto {
-  @Omitible() @Texto() marcaModelo?: string;
-  @Omitible() @Texto() cliente?: string;
-  @Omitible() @Texto() tipoAveria?: string;
-  @Omitible() @Texto() estado?: string;
-  @Omitible() @Texto() fechaApertura?: string;
-  @Omitible() @Texto() fechaEntrega?: string;
-  @Omitible() @Texto() fechaReparacion?: string;
-  @Omitible() @Texto() taller?: string;
-  @Omitible() @Texto() refOE?: string;
-  @Omitible() @Texto() numeroCaso?: string;
-  @Omitible() @Texto() refGW?: string;
-  @Omitible() @Texto() estadoProceso?: string;
-  @Omitible() @Texto() faltasFotos?: string;
-  @Omitible() @Texto() motivo?: string;
-  @Omitible() @Texto() observaciones?: string;
-  @Omitible() @IsNumber() costeEstimado?: number;
-}
-
-export class ActualizarExpedienteDto extends DatosExpedienteDto {
-  @Omitible() @Texto() matricula?: string;
+export class ActualizarExpedienteDto {
+  @Texto(50) or?: string;
+  @Texto(30) fechaApertura?: string;
+  @Texto(30) taller?: string;
+  @Texto(30) matricula?: string;
+  /** Vacío para que lo decida la descripción. */
+  @Omitible() @IsIn(['C', 'W', '']) tipo?: TipoGarantia | '';
+  @Texto() descripcion?: string;
+  @Texto(50) fichero?: string;
+  @Texto(50) estadoReclamacion?: string;
+  @Texto() motivo?: string;
+  @Texto() observaciones?: string;
+  @Texto(30) ultimoFichaje?: string;
+  @Texto(50) campana?: string;
+  @Texto(100) estadoCampana?: string;
+  @Texto(100) estadoQuiter?: string;
+  @Texto(100) estadoWris?: string;
+  @Texto() observacionesAdicionales?: string;
 }
 
 export class CrearExpedienteDto extends ActualizarExpedienteDto {
@@ -50,17 +68,13 @@ export class GuardarExpedienteDto extends ActualizarExpedienteDto {
   @IsString() @IsNotEmpty() expediente: string;
 }
 
-export class ExpedienteImportadoDto extends DatosExpedienteDto {
-  @Omitible() @IsString() @MaxLength(50) expediente?: string;
-  @Texto() @IsNotEmpty({ message: 'La matrícula es obligatoria.' }) matricula: string;
+export class ExpedienteImportadoDto extends ActualizarExpedienteDto {
+  /** AAAA-MM-DD. Con ella, el expediente entra como ya enviado. */
+  @Texto(30) fechaEnvio?: string;
 }
 
 export class ImportarExpedientesDto {
-  @IsArray()
-  @ArrayNotEmpty({ message: 'El archivo no contiene expedientes.' })
-  @ArrayMaxSize(MAX_FILAS)
-  @ValidateNested({ each: true })
-  @Type(() => ExpedienteImportadoDto)
+  @Filas(() => ExpedienteImportadoDto)
   items: ExpedienteImportadoDto[];
 }
 

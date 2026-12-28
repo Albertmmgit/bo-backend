@@ -10,7 +10,7 @@ export class FacturacionDto {
 
   @Transform(recortar)
   @IsString()
-  @MaxLength(150, { message: 'El método de tramitación es demasiado largo.' })
+  @MaxLength(150, { message: 'La forma de tramitación es demasiado larga.' })
   metodoTramitacion: string;
 
   @Transform(recortar)

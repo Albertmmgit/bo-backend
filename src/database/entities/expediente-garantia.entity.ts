@@ -1,66 +1,70 @@
-import { Entity, Column, PrimaryColumn } from 'typeorm';
-import { EstadoEnvio } from '../../common/interfaces';
+import { Entity, Column, Index, PrimaryColumn } from 'typeorm';
+import { EstadoEnvio, TipoGarantia } from '../../common/interfaces';
 
+/** Las filas de las hojas «campañas» y «mecanica» del Excel de garantías. */
 @Entity('expedientes_garantia')
 export class ExpedienteGarantiaEntity {
+  // Número interno: el Excel identifica las filas por la OR, que puede repetirse
   @PrimaryColumn({ type: 'varchar', length: 50 })
   expediente: string;
+
+  @Index()
+  @Column({ type: 'varchar', length: 50, default: '' })
+  or: string;
+
+  @Column({ type: 'varchar', length: 30, default: '' })
+  fechaApertura: string;
+
+  @Column({ type: 'varchar', length: 30, default: '' })
+  taller: string;
 
   @Column({ type: 'varchar', length: 30, default: '' })
   matricula: string;
 
-  @Column({ type: 'varchar', length: 150, default: '' })
-  marcaModelo: string;
+  // C: campaña · W: mecánica · vacío: lo decide la descripción (garantias/reglas.ts)
+  @Column({ type: 'varchar', length: 1, default: '' })
+  tipo: TipoGarantia | '';
 
-  @Column({ type: 'varchar', length: 150, default: '' })
-  cliente: string;
+  @Column({ type: 'text', default: '' })
+  descripcion: string;
 
-  @Column({ type: 'varchar', length: 255, default: '' })
-  tipoAveria: string;
+  @Column({ type: 'varchar', length: 50, default: '' })
+  fichero: string;
 
-  @Column({ type: 'varchar', length: 50, default: 'En Revisión' })
-  estado: string;
+  @Column({ type: 'varchar', length: 50, default: 'PENDIENTE DE ENVIAR' })
+  estadoReclamacion: string;
 
-  @Column({ type: 'float', default: 0 })
-  costeEstimado: number;
-
-  @Column({ type: 'varchar', length: 30, default: '' })
-  fechaApertura: string;
+  @Column({ type: 'text', default: '' })
+  motivo: string;
 
   @Column({ type: 'text', default: '' })
   observaciones: string;
 
   @Column({ type: 'varchar', length: 30, default: '' })
-  fechaEntrega: string;
+  ultimoFichaje: string;
 
-  @Column({ type: 'varchar', length: 30, default: '' })
-  fechaReparacion: string;
-
-  @Column({ type: 'varchar', length: 30, default: '' })
-  taller: string;
-
+  // ── Solo en campañas ──
   @Column({ type: 'varchar', length: 50, default: '' })
-  refOE: string;
+  campana: string;
 
-  @Column({ type: 'varchar', length: 50, default: '' })
-  numeroCaso: string;
+  @Column({ type: 'varchar', length: 100, default: '' })
+  estadoCampana: string;
 
-  @Column({ type: 'varchar', length: 50, default: '' })
-  refGW: string;
+  // ── Solo en mecánica ──
+  @Column({ type: 'varchar', length: 100, default: '' })
+  estadoQuiter: string;
 
-  @Column({ type: 'varchar', length: 50, default: '' })
-  estadoProceso: string;
+  @Column({ type: 'varchar', length: 100, default: '' })
+  estadoWris: string;
 
-  @Column({ type: 'varchar', length: 255, default: '' })
-  faltasFotos: string;
-
-  @Column({ type: 'varchar', length: 255, default: '' })
-  motivo: string;
+  @Column({ type: 'text', default: '' })
+  observacionesAdicionales: string;
 
   // PENDIENTE: en la pestaña Expedientes · ENVIADO: exportado a Excel · MANUAL: completado a mano en el CRM
   @Column({ type: 'varchar', length: 20, default: 'PENDIENTE' })
   estadoEnvio: EstadoEnvio;
 
+  // Quien cargue filas ya enviadas solo tiene que rellenarla
   @Column({ type: 'datetime', nullable: true })
   fechaEnvio?: Date | null;
 }

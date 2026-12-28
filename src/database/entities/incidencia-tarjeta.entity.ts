@@ -17,9 +17,6 @@ export class IncidenciaTarjetaEntity {
   @Column({ type: 'varchar', length: 255 })
   tarjetaTitulo: string;
 
-  @Column({ type: 'text', default: '' })
-  tarjetaDescripcion: string;
-
   @Column({ type: 'varchar', length: 50, default: '' })
   tableroId: string;
 

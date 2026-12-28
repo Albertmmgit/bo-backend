@@ -4,9 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Like, Repository } from 'typeorm';
+import { In, IsNull, Like, Not, Repository } from 'typeorm';
 import { ExpedienteGarantiaEntity } from '../database/entities';
-import { EstadoEnvio, ExpedienteGarantia } from '../common/interfaces';
+import { EstadoEnvio, TipoGarantia } from '../common/interfaces';
+import { hoy } from '../common/fechas';
 import { enSerie } from '../common/en-serie';
 import {
   ActualizarExpedienteDto,
@@ -14,9 +15,21 @@ import {
   ExpedienteImportadoDto,
   GuardarExpedienteDto,
 } from './dto/garantias.dto';
+import { tipoDe } from './reglas';
 
 /** Los expedientes se numeran de uno en uno, para no repetir el número. */
 const NUMERAR = 'numerar expedientes';
+
+const POR_ENVIAR = 'PENDIENTE DE ENVIAR';
+
+export interface EnviadosPorOr {
+  campanas: Set<string>;
+  mecanica: Set<string>;
+  /** Estado de reclamación de cada OR de mecánica, enviada o no. */
+  reclamaciones: Map<string, string>;
+  /** De cada nº de expediente enviado. */
+  tipos: Map<string, TipoGarantia>;
+}
 
 @Injectable()
 export class GarantiasService {
@@ -25,19 +38,54 @@ export class GarantiasService {
     private readonly garantiaRepo: Repository<ExpedienteGarantiaEntity>,
   ) {}
 
-  async findAll(estado?: string): Promise<ExpedienteGarantia[]> {
-    if (estado) {
-      return this.garantiaRepo.find({
-        where: { estado },
-        order: { fechaApertura: 'DESC' },
-      });
-    }
+  async findAll(): Promise<ExpedienteGarantiaEntity[]> {
+    await this.darPorEnviadosLosCargados();
     return this.garantiaRepo.find({
-      order: { fechaApertura: 'DESC' },
+      order: { fechaApertura: 'DESC', expediente: 'DESC' },
     });
   }
 
-  async findByExpediente(expediente: string): Promise<ExpedienteGarantia> {
+  /** Lo que buscan las fórmulas de Incidencias y PWA en Campañas y Mecánica. */
+  async enviadosPorOr(): Promise<EnviadosPorOr> {
+    await this.darPorEnviadosLosCargados();
+    const todos = await this.garantiaRepo.find({
+      select: {
+        expediente: true,
+        or: true,
+        tipo: true,
+        descripcion: true,
+        estadoReclamacion: true,
+        estadoEnvio: true,
+      },
+      order: { fechaEnvio: 'ASC', expediente: 'ASC' },
+    });
+    const campanas = new Set<string>();
+    const mecanica = new Set<string>();
+    const reclamaciones = new Map<string, string>();
+    const tipos = new Map<string, TipoGarantia>();
+    for (const e of todos) {
+      const tipo = tipoDe(e);
+      const or = e.or.trim();
+      const enviado = e.estadoEnvio !== 'PENDIENTE';
+      if (enviado) tipos.set(e.expediente, tipo);
+      if (!or) continue;
+      if (enviado) (tipo === 'C' ? campanas : mecanica).add(or);
+      if (tipo === 'W' && !reclamaciones.has(or)) {
+        reclamaciones.set(or, e.estadoReclamacion);
+      }
+    }
+    return { campanas, mecanica, reclamaciones, tipos };
+  }
+
+  /** Las filas que se cargan directamente en la base de datos con su fecha de envío. */
+  private async darPorEnviadosLosCargados(): Promise<void> {
+    await this.garantiaRepo.update(
+      { estadoEnvio: 'PENDIENTE', fechaEnvio: Not(IsNull()) },
+      { estadoEnvio: 'ENVIADO' },
+    );
+  }
+
+  async findByExpediente(expediente: string): Promise<ExpedienteGarantiaEntity> {
     const encontrado = await this.garantiaRepo.findOne({
       where: { expediente },
     });
@@ -53,7 +101,7 @@ export class GarantiasService {
    * Guarda los campos recibidos de los expedientes sin enviar y devuelve solo esos: si otro
    * usuario ya ha enviado alguno, no se modifica ni se vuelve a enviar.
    */
-  async saveAll(items: GuardarExpedienteDto[]): Promise<ExpedienteGarantia[]> {
+  async saveAll(items: GuardarExpedienteDto[]): Promise<ExpedienteGarantiaEntity[]> {
     const pendientes = new Set(
       (
         await this.garantiaRepo.find({
@@ -70,44 +118,40 @@ export class GarantiasService {
     });
   }
 
-  /** Añade los expedientes nuevos como pendientes; los que ya existen no se tocan. */
+  /**
+   * Añade los expedientes nuevos: como enviados si traen fecha de envío y, si no, como
+   * pendientes. Los que ya existen no se tocan.
+   */
   importar(
     items: ExpedienteImportadoDto[],
-  ): Promise<{ creados: ExpedienteGarantia[]; duplicados: number }> {
+  ): Promise<{ creados: ExpedienteGarantiaEntity[]; duplicados: number }> {
     return enSerie(NUMERAR, () => this.importarNuevos(items));
   }
 
   private async importarNuevos(items: ExpedienteImportadoDto[]) {
     const existentes = await this.garantiaRepo.find();
-    const numeros = new Set(existentes.map((e) => e.expediente));
     const claves = new Set(existentes.map((e) => this.claveDuplicado(e)));
     let numero = await this.ultimoNumero();
 
     const nuevos: ExpedienteGarantiaEntity[] = [];
     let duplicados = 0;
-    for (const item of items) {
+    for (const { fechaEnvio, ...item } of items) {
       const clave = this.claveDuplicado(item);
-      if (
-        claves.has(clave) ||
-        (item.expediente && numeros.has(item.expediente))
-      ) {
+      if (claves.has(clave)) {
         duplicados++;
         continue;
       }
-      let expediente = item.expediente;
-      if (!expediente) {
-        do {
-          expediente = this.formatearNumero(++numero);
-        } while (numeros.has(expediente));
-      }
       claves.add(clave);
-      numeros.add(expediente);
+      const enviado = fechaEnvio && new Date(`${fechaEnvio}T12:00:00`);
+      const conEnvio = enviado && !Number.isNaN(enviado.getTime());
       nuevos.push(
         this.garantiaRepo.create({
           ...item,
-          expediente,
-          estado: item.estado || 'En Revisión',
-          estadoEnvio: 'PENDIENTE',
+          expediente: this.formatearNumero(++numero),
+          estadoReclamacion:
+            item.estadoReclamacion || (conEnvio ? 'ENVIADO' : POR_ENVIAR),
+          estadoEnvio: conEnvio ? 'ENVIADO' : 'PENDIENTE',
+          fechaEnvio: conEnvio ? enviado : null,
         }),
       );
     }
@@ -133,21 +177,29 @@ export class GarantiasService {
     if (!res.affected) {
       throw new NotFoundException('No se ha encontrado ningún expediente');
     }
+    // La reclamación acompaña al envío mientras la marca no haya respondido
+    const [antes, ahora] =
+      estadoEnvio === 'PENDIENTE'
+        ? [['ENVIADO'], POR_ENVIAR]
+        : [[POR_ENVIAR, 'PENDIENTE ENVIAR', ''], 'ENVIADO'];
+    await this.garantiaRepo.update(
+      { expediente: In(expedientes), estadoReclamacion: In(antes) },
+      { estadoReclamacion: ahora },
+    );
     return { estadoEnvio, fechaEnvio };
   }
 
-  /** Mismo vehículo y misma Ref. O/E (o, si no hay, misma fecha y descripción). */
-  private claveDuplicado(
-    e: Pick<
-      ExpedienteImportadoDto,
-      'matricula' | 'refOE' | 'fechaApertura' | 'tipoAveria'
-    >,
-  ): string {
-    const matricula = e.matricula.replace(/[^a-z0-9]/gi, '').toUpperCase();
-    const refOE = e.refOE?.trim();
-    return refOE
-      ? `${matricula}|OE|${refOE}`
-      : `${matricula}|${e.fechaApertura ?? ''}|${(e.tipoAveria ?? '').trim().toLowerCase()}`;
+  /** La misma OR para la misma campaña o, si no hay OR, el mismo vehículo, fecha y descripción. */
+  private claveDuplicado(e: ActualizarExpedienteDto): string {
+    const limpio = (v?: string) =>
+      (v ?? '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+    return e.or
+      ? ['OR', e.or.trim(), limpio(e.matricula), limpio(e.campana)].join('|')
+      : [
+          limpio(e.matricula),
+          e.fechaApertura ?? '',
+          (e.descripcion ?? '').trim().toLowerCase(),
+        ].join('|');
   }
 
   private formatearNumero(numero: number): string {
@@ -168,13 +220,13 @@ export class GarantiasService {
     );
   }
 
-  create(item: CrearExpedienteDto): Promise<ExpedienteGarantia> {
+  create(item: CrearExpedienteDto): Promise<ExpedienteGarantiaEntity> {
     return enSerie(NUMERAR, () => this.crearNuevo(item));
   }
 
   private async crearNuevo(
     item: CrearExpedienteDto,
-  ): Promise<ExpedienteGarantia> {
+  ): Promise<ExpedienteGarantiaEntity> {
     if (
       item.expediente &&
       (await this.garantiaRepo.existsBy({ expediente: item.expediente }))
@@ -184,17 +236,11 @@ export class GarantiasService {
       );
     }
     const nuevo = this.garantiaRepo.create({
-      expediente: item.expediente ||
+      ...item,
+      expediente:
+        item.expediente ||
         this.formatearNumero((await this.ultimoNumero()) + 1),
-      matricula: item.matricula || '',
-      marcaModelo: item.marcaModelo || '',
-      cliente: item.cliente || '',
-      tipoAveria: item.tipoAveria || '',
-      estado: item.estado || 'En Revisión',
-      costeEstimado: item.costeEstimado || 0,
-      fechaApertura:
-        item.fechaApertura || new Date().toISOString().split('T')[0],
-      observaciones: item.observaciones || '',
+      fechaApertura: item.fechaApertura || hoy(),
     });
     await this.garantiaRepo.insert(nuevo);
     return this.findByExpediente(nuevo.expediente);
@@ -203,7 +249,7 @@ export class GarantiasService {
   async update(
     expediente: string,
     datos: ActualizarExpedienteDto,
-  ): Promise<ExpedienteGarantia> {
+  ): Promise<ExpedienteGarantiaEntity> {
     await this.findByExpediente(expediente);
     await this.garantiaRepo.save({ ...datos, expediente });
     return this.findByExpediente(expediente);

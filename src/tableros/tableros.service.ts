@@ -13,9 +13,7 @@ import {
   UsuarioEntity,
 } from '../database/entities';
 import { nuevoId } from '../common/nuevo-id';
-import { hoy, sumarDias } from '../common/fechas';
 import { seccionDeTablero } from '../auth/permisos';
-import { DIAS_TARJETA } from '../common/plazos';
 import {
   Seccion,
   SIN_INCIDENCIA,
@@ -41,6 +39,7 @@ import {
   ComentariosService,
 } from '../comentarios/comentarios.service';
 import { CatalogoIncidenciasService } from '../incidencias/incidencias.service';
+import { CatalogoTramitacionesService } from '../tramitaciones/tramitaciones.service';
 import { IncidenciasTarjetaService } from './incidencias-tarjeta.service';
 import { CrearComentarioDto } from '../comentarios/dto/crear-comentario.dto';
 
@@ -96,6 +95,7 @@ export class TablerosService {
     private readonly comentariosService: ComentariosService,
     private readonly incidenciasService: IncidenciasTarjetaService,
     private readonly catalogoIncidencias: CatalogoIncidenciasService,
+    private readonly catalogoTramitaciones: CatalogoTramitacionesService,
     private readonly asignacionService: AsignacionService,
     private readonly historialService: HistorialService,
     private readonly estanciasService: EstanciasService,
@@ -175,6 +175,9 @@ export class TablerosService {
   }
 
   async create(datos: CrearTableroDto): Promise<Tablero> {
+    if (datos.tipo === 'carroceria') {
+      throw new ConflictException('Carrocería solo puede tener un tablero.');
+    }
     const id = nuevoId(datos.tipo === 'renting' ? 'r-' : '');
     const tablero = await this.tableroRepo.save(
       this.tableroRepo.create({
@@ -212,6 +215,11 @@ export class TablerosService {
   async delete(id: string): Promise<{ success: boolean }> {
     if (await this.esGeneral(id)) {
       throw new ConflictException('El tablero general no se puede eliminar.');
+    }
+    if (await this.tableroRepo.existsBy({ id, tipo: 'carroceria' })) {
+      throw new ConflictException(
+        'El tablero de carrocería no se puede eliminar.',
+      );
     }
     const res = await this.tableroRepo.delete(id);
     if (!res.affected) {
@@ -390,13 +398,15 @@ export class TablerosService {
     }
 
     await this.comprobarIncidencia(taller, tarjeta.incidencia);
+    await this.catalogoTramitaciones.comprobarCambio(
+      seccionDeTablero(taller),
+      tarjeta.metodoTramitacion,
+    );
     const nueva = this.tarjetaRepo.create({
       id: tarjeta.id || nuevoId('t-'),
       titulo: tarjeta.titulo,
-      descripcion: tarjeta.descripcion || '',
       descripcionDetalle: tarjeta.descripcionDetalle || '',
       etiquetas: tarjeta.etiquetas || [],
-      prioridad: tarjeta.prioridad || 'media',
       incidencia: tarjeta.incidencia || 'Sin incidencia',
       fechaCreacion: tarjeta.fechaCreacion
         ? new Date(tarjeta.fechaCreacion)
@@ -406,9 +416,7 @@ export class TablerosService {
       factura: tarjeta.factura,
       metodoTramitacion: tarjeta.metodoTramitacion,
       empresa: tarjeta.empresa,
-      fechaLimite:
-        tarjeta.fechaLimite ??
-        sumarDias(hoy(), DIAS_TARJETA[tarjeta.prioridad || 'media']),
+      taller: tarjeta.taller,
       fechaActividad: new Date(),
       archivada: false,
       columna,
@@ -453,21 +461,22 @@ export class TablerosService {
     if (tarjeta.incidencia !== incidenciaAnterior) {
       await this.comprobarIncidencia(suTablero, tarjeta.incidencia);
     }
+    await this.catalogoTramitaciones.comprobarCambio(
+      seccionDeTablero(suTablero),
+      tarjeta.metodoTramitacion,
+      existe.metodoTramitacion,
+    );
     existe.titulo = tarjeta.titulo || existe.titulo;
-    existe.descripcion = tarjeta.descripcion !== undefined ? tarjeta.descripcion : existe.descripcion;
     existe.descripcionDetalle =
       tarjeta.descripcionDetalle !== undefined
         ? tarjeta.descripcionDetalle
         : existe.descripcionDetalle;
-    existe.prioridad = tarjeta.prioridad || existe.prioridad;
     existe.incidencia = tarjeta.incidencia || existe.incidencia;
     if (tarjeta.factura !== undefined) existe.factura = tarjeta.factura;
     if (tarjeta.metodoTramitacion !== undefined) existe.metodoTramitacion = tarjeta.metodoTramitacion;
     if (tarjeta.empresa !== undefined) existe.empresa = tarjeta.empresa;
+    if (tarjeta.taller !== undefined) existe.taller = tarjeta.taller;
     if (tarjeta.etiquetas) existe.etiquetas = tarjeta.etiquetas;
-    if (tarjeta.fechaLimite !== undefined) {
-      existe.fechaLimite = tarjeta.fechaLimite;
-    }
     existe.fechaActividad = new Date();
 
     await this.tarjetaRepo.save(existe);
@@ -707,7 +716,7 @@ export class TablerosService {
       .leftJoinAndSelect('tarjeta.comentarios', 'comentario')
       .where('tarjeta.archivada = :archivada', { archivada: false })
       .andWhere(
-        '(LOWER(tarjeta.titulo) LIKE :q OR LOWER(tarjeta.descripcion) LIKE :q OR LOWER(tarjeta.descripcionDetalle) LIKE :q)',
+        '(LOWER(tarjeta.titulo) LIKE :q OR LOWER(tarjeta.descripcionDetalle) LIKE :q)',
         { q: `%${q}%` },
       );
 

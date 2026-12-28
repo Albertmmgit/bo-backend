@@ -7,7 +7,6 @@ import {
   Param,
   ParseArrayPipe,
   Body,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import { GarantiasService } from './garantias.service';
@@ -27,8 +26,8 @@ export class GarantiasController {
   constructor(private readonly garantiasService: GarantiasService) {}
 
   @Get()
-  findAll(@Query('estado') estado?: string) {
-    return this.garantiasService.findAll(estado);
+  findAll() {
+    return this.garantiasService.findAll();
   }
 
   @Get(':expediente')

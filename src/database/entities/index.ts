@@ -16,3 +16,5 @@ export * from './estancia.entity';
 export * from './plantilla.entity';
 export * from './informe-diario.entity';
 export * from './incidencia.entity';
+export * from './forma-tramitacion.entity';
+export * from './pwa-garantia.entity';

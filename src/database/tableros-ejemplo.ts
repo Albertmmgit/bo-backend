@@ -1,4 +1,4 @@
-import { Etiqueta, Prioridad, Seccion } from '../common/interfaces';
+import { Etiqueta, Seccion } from '../common/interfaces';
 
 interface TableroEjemplo {
   id: string;
@@ -15,10 +15,9 @@ interface TableroEjemplo {
     tarjetas: {
       id: string;
       titulo: string;
-      descripcion: string;
+      taller: string;
       descripcionDetalle: string;
       etiquetas: Etiqueta[];
-      prioridad: Prioridad;
       fechaCreacion: string;
     }[];
   }[];
@@ -41,9 +40,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t6",
-            titulo: "Inspección pintura completa",
-            descripcion: "Mercedes GLC · 2345-PQR",
-            descripcionDetalle: "Revisión completa de pintura tras reparación de carrocería lateral.",
+            titulo: "OR: 10411",
+            taller: "510",
+            descripcionDetalle:
+              "Inspección pintura completa. Revisión completa de pintura tras reparación de carrocería lateral.",
             etiquetas: [
               {
                 id: "e8",
@@ -51,7 +51,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#3498db"
               }
             ],
-            prioridad: "alta",
             fechaCreacion: "2026-10-23T06:00:00.000Z"
           }
         ]
@@ -63,9 +62,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t7",
-            titulo: "Verificación alineación",
-            descripcion: "Volkswagen Golf · 6789-STU",
-            descripcionDetalle: "Comprobación de geometría tras reparación de tren delantero.",
+            titulo: "OR: 10412",
+            taller: "B01",
+            descripcionDetalle:
+              "Verificación alineación. Comprobación de geometría tras reparación de tren delantero.",
             etiquetas: [
               {
                 id: "e9",
@@ -73,7 +73,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#8e44ad"
               }
             ],
-            prioridad: "media",
             fechaCreacion: "2026-10-22T08:00:00.000Z"
           }
         ]
@@ -91,9 +90,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t8",
-            titulo: "Entrega Renault Clio",
-            descripcion: "Renault Clio · 1111-VWX",
-            descripcionDetalle: "Vehículo entregado al cliente con toda la documentación.",
+            titulo: "OR: 10413",
+            taller: "501",
+            descripcionDetalle:
+              "Entrega Renault Clio. Vehículo entregado al cliente con toda la documentación.",
             etiquetas: [
               {
                 id: "e10",
@@ -101,7 +101,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#27ae60"
               }
             ],
-            prioridad: "baja",
             fechaCreacion: "2026-10-15T07:00:00.000Z"
           }
         ]
@@ -124,9 +123,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t9",
-            titulo: "Paragolpes delantero BMW",
-            descripcion: "Ref: BMW-PD-2024",
-            descripcionDetalle: "Paragolpes delantero original para BMW X5 F15. Incluye soporte y rejilla.",
+            titulo: "OR: 10414",
+            taller: "510",
+            descripcionDetalle:
+              "Paragolpes delantero BMW. Paragolpes delantero original para BMW X5 F15. Incluye soporte y rejilla.",
             etiquetas: [
               {
                 id: "e11",
@@ -134,7 +134,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#e74c3c"
               }
             ],
-            prioridad: "alta",
             fechaCreacion: "2026-10-23T05:00:00.000Z"
           }
         ]
@@ -146,9 +145,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t10",
-            titulo: "Aleta trasera Audi",
-            descripcion: "Ref: AU-AT-887",
-            descripcionDetalle: "Aleta trasera izquierda para Audi A4 B9. Pieza nueva original.",
+            titulo: "OR: 10415",
+            taller: "B01",
+            descripcionDetalle:
+              "Aleta trasera Audi. Aleta trasera izquierda para Audi A4 B9. Pieza nueva original.",
             etiquetas: [
               {
                 id: "e12",
@@ -156,7 +156,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#1a5276"
               }
             ],
-            prioridad: "media",
             fechaCreacion: "2026-10-21T09:00:00.000Z"
           }
         ]
@@ -185,9 +184,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t11",
-            titulo: "Documentar reparación Ford",
-            descripcion: "Ford Mustang · 4444-YZA",
-            descripcionDetalle: "Pendiente de fotografiar y archivar el expediente completo de reparación.",
+            titulo: "OR: 10416",
+            taller: "501",
+            descripcionDetalle:
+              "Documentar reparación Ford. Pendiente de fotografiar y archivar el expediente completo de reparación.",
             etiquetas: [
               {
                 id: "e13",
@@ -195,7 +195,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#c0392b"
               }
             ],
-            prioridad: "baja",
             fechaCreacion: "2026-10-22T14:00:00.000Z"
           }
         ]
@@ -213,9 +212,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "t12",
-            titulo: "Expediente Citroën C3",
-            descripcion: "Citroën C3 · 5555-BCD",
-            descripcionDetalle: "Expediente completo archivado con fotos antes/después y facturas.",
+            titulo: "OR: 10417",
+            taller: "510",
+            descripcionDetalle:
+              "Expediente Citroën C3. Expediente completo archivado con fotos antes/después y facturas.",
             etiquetas: [
               {
                 id: "e14",
@@ -223,7 +223,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#7f8c8d"
               }
             ],
-            prioridad: "baja",
             fechaCreacion: "2026-10-10T07:00:00.000Z"
           }
         ]
@@ -246,9 +245,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt6",
-            titulo: "Volkswagen Tiguan e-Hybrid",
-            descripcion: "Transporte ferroviario · Llegada estimada 28/10",
-            descripcionDetalle: "Unidad asignada VIN: WVWZZZ5NZMW123456. En transporte desde planta de Wolfsburg hacia campa central.",
+            titulo: "OR: 10418",
+            taller: "B01",
+            descripcionDetalle:
+              "Volkswagen Tiguan e-Hybrid. Unidad asignada VIN: WVWZZZ5NZMW123456. En transporte desde planta de Wolfsburg hacia campa central.",
             etiquetas: [
               {
                 id: "re9",
@@ -256,7 +256,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#0d9488"
               }
             ],
-            prioridad: "media",
             fechaCreacion: "2026-10-20T06:00:00.000Z"
           }
         ]
@@ -268,9 +267,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt7",
-            titulo: "BMW Serie 3 Touring",
-            descripcion: "Matrícula en trámite DGT · Limpieza inicial",
-            descripcionDetalle: "Vehículo recibido en campa. Documentación enviada a gestoría para expedición de placas de matrícula provisionales/definitivas.",
+            titulo: "OR: 10419",
+            taller: "501",
+            descripcionDetalle:
+              "BMW Serie 3 Touring. Vehículo recibido en campa. Documentación enviada a gestoría para expedición de placas de matrícula provisionales/definitivas.",
             etiquetas: [
               {
                 id: "re10",
@@ -278,7 +278,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#e11d48"
               }
             ],
-            prioridad: "alta",
             fechaCreacion: "2026-10-22T08:00:00.000Z"
           }
         ]
@@ -290,9 +289,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt8",
-            titulo: "Hyundai Tucson 1.6 TGDI",
-            descripcion: "Cita acordada: Viernes 24/10 11:00h",
-            descripcionDetalle: "Revisión pre-entrega (PDI) completada, tarjeta de combustible cargada, bienvenida y manuales listos.",
+            titulo: "OR: 10420",
+            taller: "510",
+            descripcionDetalle:
+              "Hyundai Tucson 1.6 TGDI. Revisión pre-entrega (PDI) completada, tarjeta de combustible cargada, bienvenida y manuales listos.",
             etiquetas: [
               {
                 id: "re11",
@@ -300,7 +300,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#2563eb"
               }
             ],
-            prioridad: "alta",
             fechaCreacion: "2026-10-21T14:00:00.000Z"
           }
         ]
@@ -312,9 +311,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt9",
-            titulo: "Toyota Yaris Cross",
-            descripcion: "Entregado con acta firmada · 8923-MZX",
-            descripcionDetalle: "Acta de entrega firmada sin incidencias estéticas ni mecánicas. Activada la póliza de seguro y telemetría.",
+            titulo: "OR: 10421",
+            taller: "B01",
+            descripcionDetalle:
+              "Toyota Yaris Cross. Acta de entrega firmada sin incidencias estéticas ni mecánicas. Activada la póliza de seguro y telemetría.",
             etiquetas: [
               {
                 id: "re12",
@@ -322,7 +322,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#15803d"
               }
             ],
-            prioridad: "baja",
             fechaCreacion: "2026-10-15T10:00:00.000Z"
           }
         ]
@@ -345,9 +344,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt10",
-            titulo: "Revisión Oficial 60.000 km",
-            descripcion: "Skoda Octavia · 4412-KLP",
-            descripcionDetalle: "Cambio de aceite, filtros y bujías según plan de mantenimiento estipulado por fabricante.",
+            titulo: "OR: 10422",
+            taller: "501",
+            descripcionDetalle:
+              "Revisión Oficial 60.000 km. Cambio de aceite, filtros y bujías según plan de mantenimiento estipulado por fabricante.",
             etiquetas: [
               {
                 id: "re13",
@@ -355,7 +355,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#3b82f6"
               }
             ],
-            prioridad: "media",
             fechaCreacion: "2026-10-23T06:30:00.000Z"
           }
         ]
@@ -367,9 +366,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt11",
-            titulo: "Sustitución 4 neumáticos 225/45 R17",
-            descripcion: "Seat León · 1198-LMN (Desgaste 1.8mm)",
-            descripcionDetalle: "Autorizado juego Michelin Primacy 4 en red de talleres concertada.",
+            titulo: "OR: 10423",
+            taller: "510",
+            descripcionDetalle:
+              "Sustitución 4 neumáticos 225/45 R17. Autorizado juego Michelin Primacy 4 en red de talleres concertada.",
             etiquetas: [
               {
                 id: "re14",
@@ -377,7 +377,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#ea580c"
               }
             ],
-            prioridad: "alta",
             fechaCreacion: "2026-10-22T11:40:00.000Z"
           }
         ]
@@ -389,9 +388,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt12",
-            titulo: "Inspección ITV 4º Año",
-            descripcion: "Renault Megane · 0092-KTY",
-            descripcionDetalle: "Cita previa reservada para ITV de vencimiento reglamentario.",
+            titulo: "OR: 10424",
+            taller: "B01",
+            descripcionDetalle:
+              "Inspección ITV 4º Año. Cita previa reservada para ITV de vencimiento reglamentario.",
             etiquetas: [
               {
                 id: "re15",
@@ -399,7 +399,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#7c3aed"
               }
             ],
-            prioridad: "baja",
             fechaCreacion: "2026-10-18T08:00:00.000Z"
           }
         ]
@@ -428,9 +427,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt13",
-            titulo: "Propuesta de Renovación Renting",
-            descripcion: "Kia Sportage · Vence 15/12/2026",
-            descripcionDetalle: "Oferta enviada al cliente para sustitución por nuevo Kia Sportage HEV o extensión contractual de 12 meses.",
+            titulo: "OR: 10425",
+            taller: "501",
+            descripcionDetalle:
+              "Propuesta de Renovación Renting. Oferta enviada al cliente para sustitución por nuevo Kia Sportage HEV o extensión contractual de 12 meses.",
             etiquetas: [
               {
                 id: "re16",
@@ -438,7 +438,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#be185d"
               }
             ],
-            prioridad: "media",
             fechaCreacion: "2026-10-20T09:00:00.000Z"
           }
         ]
@@ -450,9 +449,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt14",
-            titulo: "Inspección Fin de Contrato",
-            descripcion: "Nissan Qashqai · DEKRA cita 27/10",
-            descripcionDetalle: "Peritación técnica de estado de carrocería, desgaste interior y kilómetros reales para liquidación de excesos/daños.",
+            titulo: "OR: 10426",
+            taller: "510",
+            descripcionDetalle:
+              "Inspección Fin de Contrato. Peritación técnica de estado de carrocería, desgaste interior y kilómetros reales para liquidación de excesos/daños.",
             etiquetas: [
               {
                 id: "re17",
@@ -460,7 +460,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#4f46e5"
               }
             ],
-            prioridad: "alta",
             fechaCreacion: "2026-10-21T07:00:00.000Z"
           }
         ]
@@ -472,9 +471,10 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
         tarjetas: [
           {
             id: "rt15",
-            titulo: "Cierre Expediente Renting",
-            descripcion: "Citroën C4 · Facturación final aprobada",
-            descripcionDetalle: "Liquidación de fianza y cierre formal de póliza y renting.",
+            titulo: "OR: 10427",
+            taller: "B01",
+            descripcionDetalle:
+              "Cierre Expediente Renting. Liquidación de fianza y cierre formal de póliza y renting.",
             etiquetas: [
               {
                 id: "re18",
@@ -482,7 +482,6 @@ export const TABLEROS_EJEMPLO: TableroEjemplo[] = [
                 color: "#16a34a"
               }
             ],
-            prioridad: "baja",
             fechaCreacion: "2026-10-10T14:00:00.000Z"
           }
         ]

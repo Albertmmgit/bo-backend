@@ -23,7 +23,7 @@ interface Aviso {
   texto: string;
 }
 
-/** Avisa en la aplicación a cada responsable de lo que vence, ha vencido o está parado. */
+/** Avisa en la aplicación a cada responsable de las incidencias que vencen y de las tarjetas paradas. */
 @Injectable()
 export class AvisosPlazosService
   implements OnApplicationBootstrap, OnApplicationShutdown
@@ -57,18 +57,14 @@ export class AvisosPlazosService
       ]);
 
       for (const t of tarjetas) {
-        if (!t.asignadaA) continue;
-        const avisos = [this.avisoDePlazo('La tarjeta', t.fechaLimite)];
-        if (t.diasParada) {
-          avisos.push({
-            clave: `parada:${t.fechaActividad.toISOString()}`,
-            texto: `La tarjeta lleva ${t.diasParada} días sin cambios en «${t.columna}».`,
-          });
-        }
+        if (!t.asignadaA || !t.diasParada) continue;
         await this.avisar(
           [t.asignadaA.id],
           (u) => puedeVerEn(u, t.seccion, t.tableroId),
-          avisos,
+          {
+            clave: `parada:${t.fechaActividad.toISOString()}`,
+            texto: `La tarjeta lleva ${t.diasParada} días sin cambios en «${t.columna}».`,
+          },
           {
             tableroId: t.tableroId,
             tableroTipo: t.seccion,
@@ -87,6 +83,7 @@ export class AvisosPlazosService
           `La incidencia «${i.incidencia}»`,
           i.fechaLimite,
         );
+        if (!aviso) continue;
         await this.avisar(
           responsablesDe(i),
           // Si ya han avisado de que está resuelta, solo falta que backoffice la cierre
@@ -94,7 +91,7 @@ export class AvisosPlazosService
             i.avisoResuelta
               ? puedeEditar(u, i.seccion)
               : puedeVerEn(u, i.seccion, i.tableroId),
-          [aviso && { ...aviso, clave: `incidencia-${aviso.clave}` }],
+          { ...aviso, clave: `incidencia-${aviso.clave}` },
           {
             tableroId: enGarantias ? 'garantias' : i.tableroId,
             tableroTipo: i.seccion,
@@ -112,11 +109,7 @@ export class AvisosPlazosService
   }
 
   /** Desde el día anterior al vencimiento, y otra vez cuando ya ha pasado. */
-  private avisoDePlazo(
-    sujeto: string,
-    fechaLimite: string | null,
-  ): Aviso | null {
-    if (!fechaLimite) return null;
+  private avisoDePlazo(sujeto: string, fechaLimite: string): Aviso | null {
     const ahora = hoy();
     if (fechaLimite < ahora) {
       const fecha = fechaLimite.split('-').reverse().join('/');
@@ -135,7 +128,7 @@ export class AvisosPlazosService
   private async avisar(
     ids: string[],
     tieneAcceso: (usuario: UsuarioEntity) => boolean,
-    avisos: (Aviso | null)[],
+    { clave, texto }: Aviso,
     destino: Pick<
       DatosMencion,
       | 'tableroId'
@@ -145,26 +138,23 @@ export class AvisosPlazosService
       | 'tarjetaTitulo'
     >,
   ): Promise<void> {
-    const pendientes = avisos.filter((a): a is Aviso => a !== null);
-    if (!pendientes.length || !ids.length) return;
+    if (!ids.length) return;
 
     const usuarios: UsuarioEntity[] =
       await this.usuariosService.findActivosByIds(ids);
     for (const usuario of usuarios.filter(tieneAcceso)) {
-      for (const { clave, texto } of pendientes) {
-        await this.notificacionesService.avisarUnaVez(
-          usuario.id,
-          clave,
-          {
-            ...destino,
-            texto,
-            autorNombre: 'Plazos',
-            autorIniciales: '⏰',
-            autorColor: '#9e5b00',
-          },
-          'plazo',
-        );
-      }
+      await this.notificacionesService.avisarUnaVez(
+        usuario.id,
+        clave,
+        {
+          ...destino,
+          texto,
+          autorNombre: 'Plazos',
+          autorIniciales: '⏰',
+          autorColor: '#9e5b00',
+        },
+        'plazo',
+      );
     }
   }
 }

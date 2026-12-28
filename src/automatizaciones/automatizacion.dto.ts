@@ -16,8 +16,6 @@ import {
 import {
   DISPARADORES,
   Disparador,
-  PRIORIDADES,
-  Prioridad,
   TIPOS_ACCION,
   TipoAccion,
 } from '../common/interfaces';
@@ -35,10 +33,6 @@ export class AccionDto {
   @IsOptional()
   @IsString()
   usuarioId?: string;
-
-  @IsOptional()
-  @IsIn(PRIORIDADES, { message: 'La prioridad no es válida.' })
-  prioridad?: Prioridad;
 
   @IsOptional()
   @IsInt({ message: 'Los días deben ser un número entero.' })

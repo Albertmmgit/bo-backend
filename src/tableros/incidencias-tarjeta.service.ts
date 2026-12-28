@@ -57,7 +57,7 @@ export class IncidenciasTarjetaService {
    * corrige el que está pendiente y volver a "Sin incidencia" lo da por resuelto.
    */
   async registrarCambio(
-    tarjeta: Pick<TarjetaEntity, 'id' | 'titulo' | 'descripcion' | 'incidencia'>,
+    tarjeta: Pick<TarjetaEntity, 'id' | 'titulo' | 'incidencia'>,
     anterior: string | undefined,
     tableroId: string,
     usuario = '',
@@ -71,7 +71,7 @@ export class IncidenciasTarjetaService {
   }
 
   private async registrar(
-    tarjeta: Pick<TarjetaEntity, 'id' | 'titulo' | 'descripcion'>,
+    tarjeta: Pick<TarjetaEntity, 'id' | 'titulo'>,
     actual: string,
     tableroId: string,
     usuario: string,
@@ -93,7 +93,6 @@ export class IncidenciasTarjetaService {
         id: `it-${randomUUID()}`,
         tarjetaId: tarjeta.id,
         tarjetaTitulo: tarjeta.titulo,
-        tarjetaDescripcion: tarjeta.descripcion ?? '',
         tableroId,
         tableroNombre: tablero?.nombre ?? '',
         tableroTipo: tablero?.tipo ?? 'carroceria',
@@ -207,7 +206,6 @@ export class IncidenciasTarjetaService {
         ...inc,
         // El título puede haber cambiado desde que se anotó
         tarjetaTitulo: tarjeta?.titulo ?? inc.tarjetaTitulo,
-        tarjetaDescripcion: tarjeta?.descripcion ?? inc.tarjetaDescripcion,
         tarjetaSituacion: !tarjeta
           ? 'eliminada'
           : tarjeta.archivada

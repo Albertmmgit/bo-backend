@@ -1,6 +1,3 @@
-export const PRIORIDADES = ['alta', 'media', 'baja'] as const;
-export type Prioridad = (typeof PRIORIDADES)[number];
-
 /** Valor de las tarjetas que no tienen ninguna. */
 export const SIN_INCIDENCIA = 'Sin incidencia';
 
@@ -9,7 +6,6 @@ export const DISPARADORES = [
   'crear',
   'incidencia',
   'dias_en_columna',
-  'plazo_vencido',
 ] as const;
 export type Disparador = (typeof DISPARADORES)[number];
 
@@ -18,8 +14,6 @@ export const TIPOS_ACCION = [
   'quitar_etiqueta',
   'asignar',
   'quitar_responsable',
-  'prioridad',
-  'fecha_limite',
   'avisar',
   'crear_tarea',
 ] as const;
@@ -32,8 +26,6 @@ export type AccionAutomatica =
   | { tipo: 'poner_etiqueta' | 'quitar_etiqueta'; etiquetaId: string }
   | { tipo: 'asignar'; usuarioId: string }
   | { tipo: 'quitar_responsable' }
-  | { tipo: 'prioridad'; prioridad: Prioridad }
-  | { tipo: 'fecha_limite'; dias: number }
   | { tipo: 'avisar'; usuarioId: string; texto: string }
   | { tipo: 'crear_tarea'; usuarioId: string; texto: string; dias: number };
 
@@ -75,15 +67,12 @@ export interface UsuarioAsignado {
 
 export interface Tarjeta {
   id: string;
+  /** «OR: » y el número de la orden de reparación. */
   titulo: string;
-  descripcion?: string;
   descripcionDetalle?: string;
   etiquetas: Etiqueta[];
-  prioridad: Prioridad;
   comentarios: Comentario[];
   fechaCreacion: string | Date;
-  /** AAAA-MM-DD. */
-  fechaLimite?: string | null;
   archivada?: boolean;
   fechaArchivado?: string | Date;
   origenTableroId?: string;
@@ -93,6 +82,8 @@ export interface Tarjeta {
   asignadoA?: UsuarioAsignado | null;
   factura?: string;
   metodoTramitacion?: string;
+  /** Número de taller, como 501 o B01. */
+  taller?: string;
   /** A quién se factura. */
   empresa?: string;
   fechaPago?: string | Date | null;
@@ -125,28 +116,8 @@ export interface Tablero {
 export const ESTADOS_ENVIO = ['PENDIENTE', 'ENVIADO', 'MANUAL'] as const;
 export type EstadoEnvio = (typeof ESTADOS_ENVIO)[number];
 
-export interface ExpedienteGarantia {
-  expediente: string;
-  matricula: string;
-  marcaModelo: string;
-  cliente: string;
-  tipoAveria: string;
-  estado: string;
-  costeEstimado: number;
-  fechaApertura: string;
-  observaciones: string;
-  fechaEntrega: string;
-  fechaReparacion: string;
-  taller: string;
-  refOE: string;
-  numeroCaso: string;
-  refGW: string;
-  estadoProceso: string;
-  faltasFotos: string;
-  motivo: string;
-  estadoEnvio: EstadoEnvio;
-  fechaEnvio?: Date | null;
-}
+/** C: campaña · W: garantía mecánica. */
+export type TipoGarantia = 'C' | 'W';
 
 export const ROLES = [
   'Administrador general',

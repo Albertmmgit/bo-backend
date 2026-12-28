@@ -175,11 +175,11 @@ El tablero con `general: true` devuelve las tarjetas de todos los talleres. No s
 ### 2.1 Tableros
 - `GET /api/tableros`: Lista los tableros a los que el usuario tiene acceso.
   - Query opcional: `?tipo=carroceria` o `?tipo=renting`.
-- `GET /api/tableros/buscar?q=...&tipo=...`: Búsqueda global de tarjetas por matrícula, título, descripción o etiquetas.
+- `GET /api/tableros/buscar?q=...&tipo=...`: Búsqueda global de tarjetas por título (OR) o descripción.
 - `GET /api/tableros/:id`: Detalle de un tablero por su identificador.
-- `POST /api/tableros`: Crear un tablero (`nombre`, `tipo`, `descripcion`, `icono`, `color`) con las columnas Pendiente, En proceso y Completado o, en renting, las del tablero general. El servidor asigna el id.
+- `POST /api/tableros`: Crear un taller de renting (`nombre`, `tipo`, `descripcion`, `icono`, `color`) con las columnas del tablero general. El servidor asigna el id. Carrocería solo tiene un tablero, *Backoffice Carrocería* (id `1`): crear otro devuelve 409.
 - `PUT /api/tableros/:id`: Editar nombre, descripción, icono y color. No toca columnas ni tarjetas.
-- `DELETE /api/tableros/:id`: Eliminar un tablero completo. Los usuarios de ese taller se quedan sin él hasta que se les asigne otro.
+- `DELETE /api/tableros/:id`: Eliminar un tablero completo. El general y el de carrocería no se pueden eliminar (409). Los usuarios de ese taller se quedan sin él hasta que se les asigne otro.
 
 Los datos se validan (`400` si no son correctos). Una columna o tarjeta que pertenece a otro tablero responde `404`, y un ID ya ocupado, `409`.
 
@@ -219,17 +219,14 @@ Reglas de un tablero: cuando pasa algo con una tarjeta, se hacen unas acciones.
 | `crear` | Se crea una tarjeta en el tablero |
 | `incidencia` | Se anota la `incidencia` indicada o, si es `null`, cualquiera |
 | `dias_en_columna` | La tarjeta lleva `dias` días naturales seguidos en `columnaId` |
-| `plazo_vencido` | Ha pasado la fecha límite, desde el día siguiente |
 
-Las dos últimas se revisan cada minuto y se aplican una sola vez por estancia en la columna o por fecha límite (`automatizaciones_aplicadas`). `plazo_vencido` se aplica también a las tarjetas ya vencidas al crear la regla. Los días en la columna se cuentan en la tabla `estancias` (ver 3.4).
+La última se revisa cada minuto y se aplica una sola vez por estancia en la columna (`automatizaciones_aplicadas`). Los días en la columna se cuentan en la tabla `estancias` (ver 3.4).
 
 | `tipo` de acción | Campos |
 | :--- | :--- |
 | `poner_etiqueta`, `quitar_etiqueta` | `etiquetaId` |
 | `asignar` | `usuarioId` |
 | `quitar_responsable` | — |
-| `prioridad` | `prioridad` |
-| `fecha_limite` | `dias` desde ese momento |
 | `avisar` | `usuarioId`, `texto` opcional |
 | `crear_tarea` | `usuarioId`, `texto`, `dias` |
 
@@ -337,7 +334,7 @@ Solo administrador general. Se envían de lunes a viernes a su `hora`, una vez a
   "activo": true,
   "hora": "08:00",
   "destinatarios": ["usr-2"],
-  "contenido": ["incidencias", "tarjetas", "paradas", "tareas", "menciones"],
+  "contenido": ["incidencias", "paradas", "tareas", "menciones"],
   "alcance": "usuarios",
   "usuarios": ["usr-2", "usr-3"],
   "seccion": null
@@ -355,7 +352,7 @@ Solo administrador general. Se envían de lunes a viernes a su `hora`, una vez a
 | `GET` | `/plantillas?seccion=` | Quien ve la sección. Devuelve las suyas y las comunes (`seccion: null`) |
 | `POST` / `PUT /:id` / `DELETE /:id` | `/plantillas` | Administradores de la sección; las comunes, solo el general |
 
-Cuerpo: `{ seccion, titulo, texto }`. El texto admite `{matricula}`, `{titulo}`, `{descripcion}`, `{incidencia}` y `{fecha_limite}`, que rellena la pantalla.
+Cuerpo: `{ seccion, titulo, texto }`. El texto admite `{titulo}` (la OR), `{empresa}`, `{factura}` e `{incidencia}`, que rellena la pantalla.
 
 ---
 
@@ -366,11 +363,11 @@ Gestiona las tarjetas archivadas tras marcar el check redondo.
 Las completadas se acumulan año tras año en la misma tabla, así que nunca se envían todas: los listados van por páginas y los totales los calcula el servidor. Los índices de `tarjetas` por `archivada`, `fechaPago` y `fechaArchivado` mantienen rápidas estas consultas.
 
 - `GET /api/archivadas`: Una página de las completadas que ve el usuario, `{ tarjetas, total }`. Cada tarjeta lleva `numComentarios` y `ultimoComentario` en lugar de `comentarios`. Todos los parámetros son opcionales:
-  - `pago` (`pendientes` | `pagadas`), `seccion` (`renting` | `carroceria`), `tableroId` (con el general, todos los talleres), `empresa` (`-` para las que no la tienen).
+  - `pago` (`pendientes` | `pagadas`), `seccion` (`renting` | `carroceria`), `tableroId` (con el general, todos los talleres), `empresa` y `taller`, el número de taller (`-` para las que no lo tienen).
   - `desde` y `hasta`: fecha y hora ISO en que se completó; `hasta` no se incluye.
-  - `texto`: en el título, la descripción, la factura, la tramitación, la empresa, la columna y las etiquetas, sin distinguir mayúsculas ni acentos.
+  - `texto`: en el título, la descripción, la factura, la tramitación, la empresa, el número de taller, la columna y las etiquetas, sin distinguir mayúsculas ni acentos.
   - `antiguasPrimero=true`, `saltar` (cuántas se tienen ya) y `limite` (50 si no se indica, 200 como máximo).
-- `GET /api/archivadas/resumen`: `{ total, pendientes, sinNumero, masAntigua, tableros, empresas }`, los totales del cobro y los valores para los filtros.
+- `GET /api/archivadas/resumen`: `{ total, pendientes, sinNumero, masAntigua, tableros, empresas, talleres }`, los totales del cobro y los valores para los filtros.
 - `GET /api/archivadas/total?tableroId=...`: `{ total }`, cuántas hay de un tablero.
 - `GET /api/archivadas/:id`: La tarjeta con todos sus comentarios.
 - `POST /api/archivadas/archivar`: Archiva la tarjeta tal como está guardada y la devuelve. `404` si ya no está en el tablero.
@@ -396,6 +393,17 @@ Incidencias que se pueden anotar en cada sección. Cada una tiene `id`, `descrip
 
 Crear, cambiar y eliminar es para los administradores de la sección y los administradores generales. Al anotar una incidencia en una tarjeta o un expediente, la API devuelve 400 si no es de su sección.
 
+## Formas de tramitación de cada sección (`/api/formas-tramitacion`)
+
+Las que se pueden elegir en `metodoTramitacion` de las tarjetas de Renting y Carrocería. Mismas rutas, permisos y respuestas que `/api/incidencias` (las dos usan `src/catalogos`):
+
+- `GET /api/formas-tramitacion?seccion=carroceria`, `POST` (`{ "descripcion", "seccion" }`), `PUT /:id` (`{ "descripcion" }`) y `DELETE /:id`.
+- Al cambiar una descripción, cambia también en las tarjetas de la sección, en curso y completadas. Al eliminarla, las que ya la tienen la conservan.
+- Crear una tarjeta o cambiar su forma de tramitación por otra que no esté en la lista devuelve 400. La que ya tiene se acepta siempre.
+- Lo que se cargue directamente en la base de datos no pasa por esta comprobación.
+
+---
+
 ## Seguimiento de incidencias de tarjetas (`/api/incidencias-tarjeta`)
 
 El historial se rellena solo: anotar una incidencia en una tarjeta abre un registro, cambiarla lo corrige y volver a `Sin incidencia` lo da por resuelto.
@@ -407,21 +415,33 @@ El historial se rellena solo: anotar una incidencia en una tarjeta abre un regis
 
 ## 5. Módulo de Garantías (`/api/garantias`)
 
-- `GET /api/garantias`: Lista todos los expedientes (soporta filtro `?estado=En Revisión`).
-- `GET /api/garantias/:expediente`: Detalle de un expediente individual por su código.
-- `PUT /api/garantias`: Guardado por lotes (botón *"Enviar Cambios"*). De cada expediente se envía el número y solo los campos que cambian: `[{ "expediente": "GAR-2026-0041", "cliente": "Ana" }]`. Solo modifica los `PENDIENTE` y devuelve esos.
-- `PUT /api/garantias/:expediente`: Actualización de un expediente individual. No cambia su número ni su envío.
-- `POST /api/garantias`: Creación de un nuevo expediente. `409` si el número ya existe.
-- `POST /api/garantias/importar`: Carga expedientes de un Excel (`{ "items": [...] }`). Entran como `PENDIENTE`; los que ya existen no se modifican.
-- `PATCH /api/garantias/estado-envio`: Cambia el envío (`{ "expedientes": ["GAR-2026-0041"], "estadoEnvio": "ENVIADO" }`). Valores: `PENDIENTE`, `ENVIADO` y `MANUAL` (completado a mano en el CRM).
+Reproduce el Excel de garantías. Las columnas con fórmula no se guardan: se calculan al leer (`backend/src/garantias/reglas.ts`).
 
-Los expedientes no se borran. La pestaña Registro los muestra todos y Expedientes solo los `PENDIENTE`.
+- `GET /api/garantias`: Lista todos los expedientes.
+- `GET /api/garantias/:expediente`: Detalle de un expediente por su número interno.
+- `PUT /api/garantias`: Guardado por lotes (botón *"Enviar Cambios"*). De cada expediente se envía el número y solo los campos que cambian: `[{ "expediente": "GAR-2026-0001", "matricula": "1234KBC" }]`. Solo modifica los `PENDIENTE` y devuelve esos.
+- `PUT /api/garantias/:expediente`: Actualización de un expediente individual, también enviado. No cambia su número ni su envío.
+- `POST /api/garantias`: Creación de un nuevo expediente. `409` si el número ya existe.
+- `POST /api/garantias/importar`: Carga expedientes de un Excel (`{ "items": [...] }`). Con `fechaEnvio` (`AAAA-MM-DD`) entran como `ENVIADO` y sin ella como `PENDIENTE`. No repite los que ya existen (misma OR, matrícula y campaña).
+- `PATCH /api/garantias/estado-envio`: Cambia el envío (`{ "expedientes": ["GAR-2026-0001"], "estadoEnvio": "ENVIADO" }`). Valores: `PENDIENTE`, `ENVIADO` y `MANUAL` (completado a mano en el CRM). Un estado de reclamación `PENDIENTE DE ENVIAR` pasa a `ENVIADO`, y al revés.
+
+Campos: `or`, `fechaApertura`, `taller`, `matricula`, `tipo` (`C` campaña, `W` mecánica o vacío para que lo decida la descripción), `descripcion`, `fichero`, `estadoReclamacion`, `motivo`, `observaciones`, `ultimoFichaje`; en campañas `campana` y `estadoCampana`; en mecánica `estadoQuiter`, `estadoWris` y `observacionesAdicionales`.
+
+Los expedientes no se borran. Todos están en Campañas o en Mecánica, según su tipo; las campañas `PENDIENTE`, también en Expedientes. **Carga directa en la base de datos (Power Automate):** una fila de `expedientes_garantia` con `fechaEnvio` pasa a enviada al leerla; sin ella, queda sin enviar.
+
+### PWA (`/api/pwa-garantia`)
+
+- `GET /api/pwa-garantia`: Lista las PWA. `estadoOrGm` es el estado de reclamación de esa OR en Mecánica, o `NO ESTA`.
+- `POST /api/pwa-garantia` y `PUT /api/pwa-garantia/:id`: Crea o modifica una (`or`, `fechaOr`, `envioPwa`, `taller`, `matricula`, `bastidor`, `descripcion`, `motivo`, `costo`, `estado`, `numeroAutorizacion`, `fechaAprobacion`, `detalle`, `observaciones`).
+- `DELETE /api/pwa-garantia/:id`: La elimina.
+- `POST /api/pwa-garantia/importar`: Carga las de un Excel. No repite las que tienen la misma OR, motivo y envío.
 
 ### Incidencias (`/api/incidencias-garantia`)
 
-- `GET /api/incidencias-garantia`: Lista las incidencias con sus comentarios.
-- `POST /api/incidencias-garantia`: Anota una incidencia (`{ "expediente": "GAR-2026-0041", "incidencia": "OPERADOR NO FICHADO", "tipo": "W" }`). Devuelve 409 si el expediente ya tiene una pendiente.
-- `PATCH /api/incidencias-garantia/:id`: Cambia `incidencia`, `tipo`, `estado` (`PENDIENTE`, `RESUELTA`, `ANULADA - CERRADA`), `caducada` u `observaciones`.
+- `GET /api/incidencias-garantia`: Lista las incidencias con sus comentarios y las columnas calculadas: `estadoCampana`, `estadoGarantiaMecanica`, `estado` (`RESUELTA`, `CADUCADA` o vacío), `diasParaCaducar`, `tiempoDesdeNotificacion`, `caducada`, `pendiente` y `fechaLimite`.
+- `POST /api/incidencias-garantia`: Anota una incidencia en un expediente (`{ "expediente": "GAR-2026-0001", "incidencia": "OPERADOR NO FICHADO" }`) o solo con la `or`. Devuelve 409 si el expediente ya tiene una pendiente.
+- `PATCH /api/incidencias-garantia/:id`: Cambia `or`, `fecha`, `taller`, `tipo`, `incidencia`, `comunicacion`, `listo`, `fechaResolucion`, `ultimoFichaje`, `observaciones` o `incidenciaComunicada`. `listo` la cierra y pone la fecha de resolución si no se indica.
+- `POST /api/incidencias-garantia/importar`: Carga las de un Excel. No repite las que tienen la misma OR, incidencia y fecha.
 - `POST /api/incidencias-garantia/:id/comentarios`: Añade un comentario (`{ "texto", "menciones": ["usr-2"], "enviarEmail": true }`) y avisa a los mencionados.
 
 ---
@@ -460,14 +480,14 @@ Los plazos están en `backend/src/common/plazos.ts` y son **provisionales**:
 
 | Qué | Plazo en días naturales |
 | :--- | :--- |
-| Tarjeta de prioridad alta / media / baja, desde que se crea | 3 / 7 / 14 |
 | Incidencia de una tarjeta, desde que se anota | 5 |
-| Incidencia de garantía, desde su fecha | 10 |
+| Incidencia de garantía, desde el último fichaje | 30 |
+| Incidencia de garantía sin último fichaje, desde su fecha | 10 |
 | Tarjeta parada: sin cambios ni comentarios | 5 |
 
-`fechaLimite` (`AAAA-MM-DD`) se guarda en cada tarjeta y se puede cambiar o quitar (`null`) con `PUT /api/tableros/:id/tarjetas/:tarjetaId`. En las incidencias se calcula al leerlas.
+Las tarjetas no tienen fecha límite. La de las incidencias (`fechaLimite`, `AAAA-MM-DD`) se calcula al leerlas.
 
-El servidor revisa los plazos al arrancar y cada hora, y crea una notificación de tipo `plazo` para el responsable y las personas etiquetadas: el día anterior o el mismo día, cuando ha vencido y cuando la tarjeta está parada. No repite avisos ni envía emails.
+El servidor revisa los plazos al arrancar y cada hora, y crea una notificación de tipo `plazo`: para los responsables y etiquetados de una incidencia, el día anterior o el mismo día y cuando ha vencido; para quien lleva una tarjeta, cuando está parada. No repite avisos ni envía emails.
 
 ### Tareas de la agenda (cualquier rol autenticado)
 
@@ -549,26 +569,26 @@ export interface Columna {
 
 export interface Tarjeta {
   id: string;
-  titulo: string;
-  descripcion?: string;
+  titulo: string; // «OR: 12345»
   descripcionDetalle?: string;
   etiquetas: Etiqueta[];
-  prioridad: 'alta' | 'media' | 'baja';
   fechaCreacion: string | Date;
   fechaArchivado?: string | Date;
   incidencia?: string;
   factura?: string;
   metodoTramitacion?: string;
+  taller?: string; // número de taller, como "501" o "B01" (máx. 20). Columna `taller` de `tarjetas`: la rellena la carga de datos
   empresa?: string; // a quién se factura
   fechaPago?: string | Date | null; // sin fecha: pendiente de pago
   pagadaPor?: string;
   comentarios: Comentario[];
-  fechaLimite?: string | null;
   asignadoA?: { id: string; nombre: string; iniciales: string; colorAvatar: string } | null;
   tableroId?: string; // solo en el tablero general: el taller
   tableroNombre?: string;
 }
 ```
+
+**Título de las tarjetas.** Siempre es `OR: ` y el número de la orden de reparación: letras, cifras, `.`, `/` o `-`, sin espacios y hasta 30 caracteres. Al crear o editar por la API se admite `12345`, `or 12345` u `O/R:12345` y se guarda `OR: 12345`; cualquier otro texto devuelve 400. La carga que escribe directamente en la base de datos (Power Automate) no pasa por aquí: debe escribir `titulo` ya con ese formato.
 
 ---
 
@@ -586,9 +606,10 @@ La API cuenta con una capa de persistencia relacional completa mediante **TypeOR
   - `AutomatizacionEntity` (`automatizaciones`), `AutomatizacionAplicadaEntity` (`automatizaciones_aplicadas`) e `HistorialTarjetaEntity` (`historial_tarjetas`): Reglas de cada tablero e historial de cada tarjeta.
   - `EtiquetaEntity` (`etiquetas`): Catálogo de etiquetas disponibles.
   - `IncidenciaEntity` (`incidencias`): Incidencias que se pueden anotar en cada sección (`descripcion` y `seccion`).
-  - `ExpedienteGarantiaEntity` (`expedientes_garantia`): Registro integral de garantías mecánicas y de chapa/pintura.
+  - `ExpedienteGarantiaEntity` (`expedientes_garantia`): Campañas y garantías mecánicas, enviadas o no.
+  - `PwaGarantiaEntity` (`pwa_garantia`) e `IncidenciaGarantiaEntity` (`incidencias_garantia`): Las hojas PWA e incidencias del Excel de garantías.
 - **Auto-Seeder (`DatabaseSeederService`):**
-  Al arrancar la aplicación (`onApplicationBootstrap`) con `NODE_ENV=development`, si las tablas están vacías, se pueblan automáticamente los 5 usuarios demo, tableros de Carrocería y Renting, tarjetas de ejemplo, etiquetas y 10 expedientes de garantía reales. Los cambios de datos que se aplican una sola vez (`actualizarDatos`) se controlan con `PRAGMA user_version`.
+  Al arrancar la aplicación (`onApplicationBootstrap`) con `NODE_ENV=development`, si las tablas están vacías, se pueblan automáticamente los 5 usuarios demo, tableros de Carrocería y Renting, tarjetas de ejemplo, etiquetas y garantías de ejemplo inventadas. Los cambios de datos que se aplican una sola vez (`actualizarDatos`) se controlan con `PRAGMA user_version`.
 
 ---
 

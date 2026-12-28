@@ -141,7 +141,7 @@ export class AutomatizacionesService {
 
   /** Comprueba que la acción está completa y deja solo los campos que usa. */
   private async validar(
-    { tipo, etiquetaId, usuarioId, prioridad, dias, texto }: AccionDto,
+    { tipo, etiquetaId, usuarioId, dias, texto }: AccionDto,
     tablero: TableroEntity,
     usuario: UsuarioEntity,
   ): Promise<AccionAutomatica> {
@@ -155,12 +155,6 @@ export class AutomatizacionesService {
           throw new BadRequestException('Elige una etiqueta.');
         }
         return { tipo, etiquetaId };
-      case 'prioridad':
-        if (!prioridad) throw new BadRequestException('Elige una prioridad.');
-        return { tipo, prioridad };
-      case 'fecha_limite':
-        if (dias == null) throw new BadRequestException('Indica los días.');
-        return { tipo, dias };
       case 'quitar_responsable':
         return { tipo };
       case 'asignar':

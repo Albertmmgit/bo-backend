@@ -3,7 +3,6 @@ import { Seccion } from '../../common/interfaces';
 
 export const CONTENIDOS_INFORME = [
   'tareas',
-  'tarjetas',
   'paradas',
   'incidencias',
   'menciones',

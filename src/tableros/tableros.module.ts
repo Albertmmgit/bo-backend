@@ -6,6 +6,7 @@ import { IncidenciasTarjetaController } from './incidencias-tarjeta.controller';
 import { IncidenciasTarjetaService } from './incidencias-tarjeta.service';
 import { AutomatizacionesModule } from '../automatizaciones/automatizaciones.module';
 import { IncidenciasModule } from '../incidencias/incidencias.module';
+import { TramitacionesModule } from '../tramitaciones/tramitaciones.module';
 import { TarjetasModule } from '../tarjetas/tarjetas.module';
 import { ComentariosModule } from '../comentarios/comentarios.module';
 import {
@@ -25,6 +26,7 @@ import {
     ]),
     ComentariosModule,
     IncidenciasModule,
+    TramitacionesModule,
     TarjetasModule,
     AutomatizacionesModule,
   ],

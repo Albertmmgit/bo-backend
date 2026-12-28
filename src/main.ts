@@ -14,7 +14,10 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   // Los Excel de garantías pueden tener muchas filas; lo demás ocupa mucho menos
-  app.use('/api/garantias', json({ limit: '10mb' }));
+  app.use(
+    ['/api/garantias', '/api/incidencias-garantia', '/api/pwa-garantia'],
+    json({ limit: '10mb' }),
+  );
   app.useBodyParser('json', { limit: '1mb' });
 
   // 1. Cabeceras de seguridad HTTP con Helmet

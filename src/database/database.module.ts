@@ -12,6 +12,7 @@ import {
   ExpedienteGarantiaEntity,
   NotificacionEntity,
   IncidenciaGarantiaEntity,
+  PwaGarantiaEntity,
   IncidenciaTarjetaEntity,
   TareaEntity,
   HistorialTarjetaEntity,
@@ -22,6 +23,7 @@ import {
   InformeDiarioEntity,
   InformeDiarioEnvioEntity,
   IncidenciaEntity,
+  FormaTramitacionEntity,
 } from './entities';
 import { DatabaseSeederService } from './database-seeder.service';
 
@@ -35,6 +37,7 @@ const entities = [
   ExpedienteGarantiaEntity,
   NotificacionEntity,
   IncidenciaGarantiaEntity,
+  PwaGarantiaEntity,
   IncidenciaTarjetaEntity,
   TareaEntity,
   HistorialTarjetaEntity,
@@ -45,6 +48,7 @@ const entities = [
   InformeDiarioEntity,
   InformeDiarioEnvioEntity,
   IncidenciaEntity,
+  FormaTramitacionEntity,
 ];
 
 @Module({

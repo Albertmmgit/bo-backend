@@ -11,14 +11,23 @@ import {
   EtiquetaEntity,
   ExpedienteGarantiaEntity,
   IncidenciaGarantiaEntity,
+  PwaGarantiaEntity,
   IncidenciaTarjetaEntity,
 } from './entities';
 import { claveProvisional } from '../common/clave-provisional';
 import { enDesarrollo, enPruebas } from '../common/entorno';
 import { Seccion } from '../common/interfaces';
-import { hoy, sumarDias } from '../common/fechas';
 import { nuevoId } from '../common/nuevo-id';
+import { normalizar } from '../common/texto';
+import {
+  expedientesEjemplo,
+  incidenciasEjemplo,
+  pwaEjemplo,
+} from './garantias-ejemplo';
 import { TABLEROS_EJEMPLO } from './tableros-ejemplo';
+
+/** Carrocería solo tiene este tablero. */
+const TABLERO_CARROCERIA = 'Backoffice Carrocería';
 
 @Injectable()
 export class DatabaseSeederService implements OnApplicationBootstrap {
@@ -71,8 +80,6 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     if (this.conEjemplos) {
       await this.seedArchivadas();
       await this.seedGarantias();
-      await this.seedRegistroGarantias();
-      await this.seedIncidenciasGarantias();
     }
     if (!enDesarrollo()) {
       await this.anularContrasenasPublicas();
@@ -318,10 +325,10 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
 
     this.logger.log('Seeding tableros y tarjetas...');
 
-    // 1. Tablero Carrocería: Reparaciones Activas
+    // 1. Tablero Carrocería
     const t1 = this.tableroRepo.create({
       id: '1',
-      nombre: 'Reparaciones Activas',
+      nombre: TABLERO_CARROCERIA,
       descripcion: 'Seguimiento de todas las reparaciones de carrocería en curso',
       color: '#e67e22',
       colorDark: '#ca6f1e',
@@ -365,15 +372,14 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     // Tarjeta 1
     const tar1 = await this.tarjetaRepo.save({
       id: 't1',
-      titulo: 'Sustitución parachoques trasero',
-      descripcion: 'BMW X5 · 1234-ABC',
+      titulo: 'OR: 10401',
+      taller: '501',
       descripcionDetalle:
-        'El vehículo BMW X5 (matrícula 1234-ABC) presenta daños severos en el parachoques trasero tras una colisión.',
+        'Sustitución parachoques trasero. El vehículo BMW X5 (matrícula 1234-ABC) presenta daños severos en el parachoques trasero tras una colisión.',
       etiquetas: [
         { id: 'e1', texto: 'Urgente', color: '#e74c3c' },
         { id: 'e2', texto: 'BMW', color: '#2c3e50' },
       ],
-      prioridad: 'alta',
       fechaCreacion: new Date('2026-10-20T09:30:00'),
       archivada: false,
       incidencia: 'Sin incidencia',
@@ -393,12 +399,11 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     // Tarjeta 2
     await this.tarjetaRepo.save({
       id: 't2',
-      titulo: 'Pintura lateral derecho',
-      descripcion: 'Seat León · 5678-DEF',
+      titulo: 'OR: 10402',
+      taller: '510',
       descripcionDetalle:
-        'Seat León (5678-DEF) con arañazo profundo en toda la parte lateral derecha.',
+        'Pintura lateral derecho. Seat León (5678-DEF) con arañazo profundo en toda la parte lateral derecha.',
       etiquetas: [{ id: 'e3', texto: 'Pintura', color: '#3498db' }],
-      prioridad: 'media',
       fechaCreacion: new Date('2026-10-21T11:00:00'),
       archivada: false,
       incidencia: 'Sin incidencia',
@@ -408,14 +413,14 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     // Tarjeta 3
     await this.tarjetaRepo.save({
       id: 't3',
-      titulo: 'Reparación aleta delantera',
-      descripcion: 'Audi A4 · 9012-GHI',
-      descripcionDetalle: 'Audi A4 con aleta delantera izquierda abollada tras golpe con bordillo.',
+      titulo: 'OR: 10403',
+      taller: 'B01',
+      descripcionDetalle:
+        'Reparación aleta delantera. Audi A4 con aleta delantera izquierda abollada tras golpe con bordillo.',
       etiquetas: [
         { id: 'e4', texto: 'Chapa', color: '#8e44ad' },
         { id: 'e5', texto: 'Audi', color: '#1a5276' },
       ],
-      prioridad: 'media',
       fechaCreacion: new Date('2026-10-22T08:00:00'),
       archivada: false,
       incidencia: 'Sin incidencia',
@@ -465,14 +470,14 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
 
     await this.tarjetaRepo.save({
       id: 'rt1',
-      titulo: 'Renting Flota 5x Peugeot 208',
-      descripcion: 'Logística Exprés S.L. · 48 meses',
-      descripcionDetalle: 'Solicitud de renting corporativo para 5 unidades de Peugeot 208.',
+      titulo: 'OR: 10404',
+      taller: '501',
+      descripcionDetalle:
+        'Renting Flota 5x Peugeot 208. Solicitud de renting corporativo para 5 unidades de Peugeot 208.',
       etiquetas: [
         { id: 're1', texto: 'Empresa', color: '#0284c7' },
         { id: 're2', texto: 'Flota', color: '#475569' },
       ],
-      prioridad: 'alta',
       fechaCreacion: new Date('2026-10-21T10:00:00'),
       archivada: false,
       incidencia: 'Sin incidencia',
@@ -481,11 +486,11 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
 
     await this.tarjetaRepo.save({
       id: 'rt4',
-      titulo: 'Cupra Formentor VZ 310',
-      descripcion: 'Autónomo · Marc Soler · 48 meses',
-      descripcionDetalle: 'Riesgo aprobado sin condiciones adicionales.',
+      titulo: 'OR: 10405',
+      taller: '510',
+      descripcionDetalle:
+        'Cupra Formentor VZ 310. Riesgo aprobado sin condiciones adicionales.',
       etiquetas: [{ id: 're6', texto: 'Firma Digital', color: '#10b981' }],
-      prioridad: 'media',
       fechaCreacion: new Date('2026-10-18T12:00:00'),
       archivada: false,
       incidencia: 'Sin incidencia',
@@ -502,12 +507,15 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       'PRAGMA user_version',
     );
     if (user_version < 1) await this.actualizarRolesYTableros();
-    if (user_version < 2) await this.ponerPlazosProvisionales();
+    if (user_version < 2) await this.iniciarActividad();
     if (user_version < 3) await this.marcarTarjetasRevisadas();
     if (user_version < 4) await this.prepararEstanciasYPlantillas();
     if (user_version < 5) await this.exigirContrasenasPropias();
     if (user_version < 6) await this.crearCatalogoIncidencias();
     if (user_version < 7) await this.prepararTableroGeneral();
+    if (user_version < 8) await this.crearCatalogoTramitaciones();
+    if (user_version < 9) await this.unirTablerosCarroceria();
+    if (user_version < 10) await this.usarIncidenciasDelExcel();
   }
 
   private async actualizarRolesYTableros() {
@@ -548,26 +556,13 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     this.logger.log('Base de datos actualizada: roles por sección y tableros');
   }
 
-  /**
-   * Reparte fechas límite inventadas alrededor de hoy entre las tarjetas que ya existían.
-   * Contadas desde su creación, todas estarían vencidas.
-   */
-  private async ponerPlazosProvisionales() {
-    const DIAS = [-2, 0, 1, 3, 6, 10, 15];
-    const tarjetas = await this.tarjetaRepo.find({
-      where: { archivada: false, fechaLimite: IsNull() },
-      order: { fechaCreacion: 'ASC', id: 'ASC' },
-      loadEagerRelations: false,
-    });
-    for (const [i, { id }] of tarjetas.entries()) {
-      await this.tarjetaRepo.update(id, {
-        fechaLimite: sumarDias(hoy(), DIAS[i % DIAS.length]),
-        fechaActividad: new Date(),
-      });
-    }
-
+  /** Contada desde su creación, todas las tarjetas que ya existían parecerían paradas. */
+  private async iniciarActividad() {
+    await this.tarjetaRepo.update(
+      { archivada: false, fechaActividad: IsNull() },
+      { fechaActividad: new Date() },
+    );
     await this.usuarioRepo.query('PRAGMA user_version = 2');
-    this.logger.log('Base de datos actualizada: fechas límite provisionales');
   }
 
   /** Las automatizaciones no deben tratar como nuevas las tarjetas que ya existían. */
@@ -585,9 +580,9 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
        WHERE t.archivada = 0`,
     );
     const plantillas = [
-      ['Reclamar autorización', 'Falta la autorización de {matricula} ({titulo}). ¿Puedes reclamarla, por favor?'],
-      ['Pedir fotos', 'Faltan las fotos de {matricula}. Súbelas al DMS y avisa aquí cuando estén.'],
-      ['Preguntar por el estado', '¿Cómo va {titulo} ({matricula})? La fecha límite es el {fecha_limite}.'],
+      ['Reclamar autorización', 'Falta la autorización de la {titulo}. ¿Puedes reclamarla, por favor?'],
+      ['Pedir fotos', 'Faltan las fotos de la {titulo}. Súbelas al DMS y avisa aquí cuando estén.'],
+      ['Preguntar por el estado', '¿Cómo va la {titulo}?'],
     ];
     for (const [i, [titulo, texto]] of plantillas.entries()) {
       await this.usuarioRepo.query(
@@ -640,6 +635,43 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       }
     }
     await this.usuarioRepo.query('PRAGMA user_version = 6');
+  }
+
+  /** Unas de partida y las que ya estén escritas en las tarjetas. */
+  private async crearCatalogoTramitaciones() {
+    await this.usuarioRepo.query(
+      'UPDATE tarjetas SET metodoTramitacion = trim(metodoTramitacion) WHERE metodoTramitacion <> trim(metodoTramitacion)',
+    );
+    const usadas: { descripcion: string; seccion: Seccion }[] =
+      await this.usuarioRepo.query(
+        `SELECT DISTINCT j.metodoTramitacion descripcion, COALESCE(t.tipo,
+           CASE WHEN j.origenTableroId GLOB 'r*' THEN 'renting' ELSE 'carroceria' END) seccion
+         FROM tarjetas j
+         LEFT JOIN columnas c ON c.id = j.columnaId
+         LEFT JOIN tableros t ON t.id = c.tableroId
+         WHERE j.metodoTramitacion <> ''`,
+      );
+    const deInicio: Partial<Record<Seccion, string[]>> = {
+      renting: ['Portal del renting', 'Directo'],
+      carroceria: ['Directo', 'Compañía', 'Peritación'],
+    };
+    for (const [seccion, descripciones] of Object.entries(deInicio)) {
+      const vistas = new Set<string>();
+      for (const descripcion of [
+        ...descripciones,
+        ...usadas.filter((u) => u.seccion === seccion).map((u) => u.descripcion),
+      ]) {
+        // Las que solo cambian en mayúsculas o acentos, una vez
+        const clave = normalizar(descripcion);
+        if (vistas.has(clave) || descripcion.length > 100) continue;
+        vistas.add(clave);
+        await this.usuarioRepo.query(
+          'INSERT OR IGNORE INTO formas_tramitacion (id, descripcion, seccion) VALUES (?, ?, ?)',
+          [`ft-${seccion}-${vistas.size}`, descripcion, seccion],
+        );
+      }
+    }
+    await this.usuarioRepo.query('PRAGMA user_version = 8');
   }
 
   /**
@@ -757,6 +789,137 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
     this.logger.log('Base de datos actualizada: tablero general de renting');
   }
 
+  /**
+   * Carrocería pasa a tener un solo tablero: el primero, con las tarjetas de los demás. Cada una
+   * va a la columna del mismo nombre o, si no la hay, a la primera, la última o una intermedia,
+   * según dónde estuviera.
+   */
+  private async unirTablerosCarroceria() {
+    await this.tableroRepo.manager.transaction(async (m) => {
+      const [primero, ...otros] = await m.find(TableroEntity, {
+        where: { tipo: 'carroceria' },
+        order: { id: 'ASC' },
+        loadEagerRelations: false,
+      });
+      const unico = await m.save(TableroEntity, {
+        ...(primero ?? {
+          id: '1',
+          descripcion: 'Seguimiento de todas las reparaciones de carrocería en curso',
+          color: '#e67e22',
+          colorDark: '#ca6f1e',
+          icono: '🔨',
+          tipo: 'carroceria' as const,
+        }),
+        nombre: TABLERO_CARROCERIA,
+      });
+      const columnasDe = (id: string) =>
+        m.find(ColumnaEntity, {
+          where: { tablero: { id } },
+          order: { orden: 'ASC' },
+          loadEagerRelations: false,
+        });
+      let columnas = await columnasDe(unico.id);
+      if (!columnas.length) {
+        columnas = await m.save(
+          ColumnaEntity,
+          [
+            ['Pendiente', '#e74c3c'],
+            ['En taller', '#f39c12'],
+            ['En revisión', '#3498db'],
+            ['Completado', '#27ae60'],
+          ].map(([nombre, color], orden) => ({
+            id: `carroceria-${orden + 1}`,
+            nombre,
+            color,
+            orden,
+            tablero: unico,
+          })),
+        );
+      }
+
+      for (const otro of otros) {
+        const suyas = await columnasDe(otro.id);
+        for (const [i, { id, nombre }] of suyas.entries()) {
+          const destino =
+            columnas.find((c) => normalizar(c.nombre) === normalizar(nombre)) ??
+            (i === 0
+              ? columnas[0]
+              : i === suyas.length - 1
+                ? columnas[columnas.length - 1]
+                : columnas[Math.min(1, columnas.length - 1)]);
+          await m.query('UPDATE tarjetas SET columnaId = ? WHERE columnaId = ?', [
+            destino.id,
+            id,
+          ]);
+          await m.query(
+            'UPDATE estancias SET columnaId = ?, columnaNombre = ? WHERE columnaId = ? AND hasta IS NULL',
+            [destino.id, destino.nombre, id],
+          );
+        }
+        for (const tabla of ['estancias', 'tareas']) {
+          await m.query(
+            `UPDATE ${tabla} SET tableroId = ? WHERE tableroId = ?`,
+            [unico.id, otro.id],
+          );
+        }
+      }
+      // También lo que quede de tableros de carrocería ya eliminados
+      await m.query(
+        `UPDATE tarjetas SET origenTableroId = ?, origenTableroNombre = ?
+         WHERE origenTableroId <> '' AND origenTableroId NOT GLOB 'r*'`,
+        [unico.id, unico.nombre],
+      );
+      for (const tabla of ['incidencias_tarjeta', 'notificaciones']) {
+        await m.query(
+          `UPDATE ${tabla} SET tableroId = ?, tableroNombre = ? WHERE tableroTipo = 'carroceria'`,
+          [unico.id, unico.nombre],
+        );
+      }
+      if (otros.length) await m.delete(TableroEntity, otros.map((t) => t.id));
+    });
+
+    await this.usuarioRepo.query('PRAGMA user_version = 9');
+    this.logger.log('Base de datos actualizada: un solo tablero de carrocería');
+  }
+
+  /** Las que se pueden anotar en garantías, como en la hoja «tipos» del Excel. */
+  private async usarIncidenciasDelExcel() {
+    const [anterior, primera, ...resto] = [
+      'NO ESPECIFICA CAMPAÑA',
+      'NO ESPECIFICO CAMPAÑA',
+      'NO ESTAN CARGADOS LOS MATERIALES',
+      'CAMPAÑA YA REALIZADA NO VERIFICADA',
+      'MATERIALES INCOMPLETOS',
+      'NO SE ESPECIFICA EL NOMBRE DE LA CAMPAÑA',
+      'OPERADOR NO FICHADO',
+      'WRIS NO REALIZADO',
+      'FALTAN DATOS',
+      'INFORMACIÓN MAL ORDENADA',
+      'PROBLEMAS CON LA CONSULTA TECNICA',
+      'SIN HTT (CONSULTA TECNICA)',
+    ];
+    await this.usuarioRepo.query(
+      "UPDATE OR IGNORE incidencias SET descripcion = ? WHERE descripcion = ? AND seccion = 'garantias'",
+      [primera, anterior],
+    );
+    await this.incidenciaRepo.update(
+      { incidencia: anterior },
+      { incidencia: primera },
+    );
+    const existentes: { descripcion: string }[] = await this.usuarioRepo.query(
+      "SELECT descripcion FROM incidencias WHERE seccion = 'garantias'",
+    );
+    const vistas = new Set(existentes.map((e) => normalizar(e.descripcion)));
+    for (const [i, descripcion] of [primera, ...resto].entries()) {
+      if (vistas.has(normalizar(descripcion))) continue;
+      await this.usuarioRepo.query(
+        "INSERT OR IGNORE INTO incidencias (id, descripcion, seccion) VALUES (?, ?, 'garantias')",
+        [`ti-garantias-excel-${i + 1}`, descripcion],
+      );
+    }
+    await this.usuarioRepo.query('PRAGMA user_version = 10');
+  }
+
   private async seedArchivadas() {
     const count = await this.tarjetaRepo.count({ where: { archivada: true } });
     if (count > 0) return;
@@ -769,16 +932,16 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
         factura: 'FAC-2026-014',
         empresa: 'Particular',
         metodoTramitacion: 'Directo',
-        titulo: 'Pulido de faros delanteros',
-        descripcion: 'Seat Ibiza · 3311-HHJ',
-        descripcionDetalle: 'Pulido y lacado de policarbonato con protección UV finalizada.',
+        titulo: 'OR: 10406',
+        taller: 'B01',
+        descripcionDetalle:
+          'Pulido de faros delanteros. Pulido y lacado de policarbonato con protección UV finalizada.',
         etiquetas: [{ id: 'e1', texto: 'Chapa', color: '#8e44ad' }],
-        prioridad: 'baja',
         fechaCreacion: new Date('2026-10-12T09:00:00'),
         fechaArchivado: new Date('2026-10-14T17:30:00'),
         archivada: true,
         origenTableroId: '1',
-        origenTableroNombre: 'Reparaciones Activas',
+        origenTableroNombre: TABLERO_CARROCERIA,
         origenColumnaNombre: 'Completado',
         incidencia: 'Sin incidencia',
       },
@@ -787,16 +950,16 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
         factura: 'FAC-2026-018',
         empresa: 'Seguros Norte',
         metodoTramitacion: 'Compañía',
-        titulo: 'Sustitución luna trasera térmica',
-        descripcion: 'Volkswagen Polo · 7788-KKM',
-        descripcionDetalle: 'Luna original montada y verificada conexión antivaho.',
+        titulo: 'OR: 10407',
+        taller: '501',
+        descripcionDetalle:
+          'Sustitución luna trasera térmica. Luna original montada y verificada conexión antivaho.',
         etiquetas: [{ id: 'e7', texto: 'Cristal', color: '#16a085' }],
-        prioridad: 'media',
         fechaCreacion: new Date('2026-10-15T10:30:00'),
         fechaArchivado: new Date('2026-10-18T12:00:00'),
         archivada: true,
         origenTableroId: '1',
-        origenTableroNombre: 'Reparaciones Activas',
+        origenTableroNombre: TABLERO_CARROCERIA,
         origenColumnaNombre: 'Completado',
         incidencia: 'Retraso de recambios',
       },
@@ -805,16 +968,16 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
         factura: 'FAC-2026-015',
         empresa: 'Seguros Norte',
         metodoTramitacion: 'Peritación',
-        titulo: 'Reparación lateral y barnizado',
-        descripcion: 'BMW Serie 2 · 4455-LLK',
-        descripcionDetalle: 'Pintura y barniz secado al horno.',
+        titulo: 'OR: 10408',
+        taller: '510',
+        descripcionDetalle:
+          'Reparación lateral y barnizado. Pintura y barniz secado al horno.',
         etiquetas: [{ id: 'e3', texto: 'Pintura', color: '#3498db' }],
-        prioridad: 'alta',
         fechaCreacion: new Date('2026-10-10T08:00:00'),
         fechaArchivado: new Date('2026-10-15T16:00:00'),
         archivada: true,
         origenTableroId: '1',
-        origenTableroNombre: 'Reparaciones Activas',
+        origenTableroNombre: TABLERO_CARROCERIA,
         origenColumnaNombre: 'Completado',
         incidencia: 'Pintura defectuosa / Repintar',
       },
@@ -823,11 +986,11 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
         factura: 'REN-2026-007',
         empresa: 'Mensajería Veloz S.L.',
         metodoTramitacion: 'Portal del renting',
-        titulo: 'Contrato Renting 4x Furgonetas',
-        descripcion: 'Mensajería Veloz S.L.',
-        descripcionDetalle: 'Formalización de flota 4 unidades Peugeot Partner.',
+        titulo: 'OR: 10409',
+        taller: 'B01',
+        descripcionDetalle:
+          'Contrato Renting 4x Furgonetas. Formalización de flota 4 unidades Peugeot Partner.',
         etiquetas: [{ id: 're1', texto: 'Empresa', color: '#0284c7' }],
-        prioridad: 'media',
         fechaCreacion: new Date('2026-10-11T11:00:00'),
         fechaArchivado: new Date('2026-10-16T15:20:00'),
         archivada: true,
@@ -840,11 +1003,11 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
         id: 'arch-5',
         empresa: 'Renting Express',
         metodoTramitacion: 'Portal del renting',
-        titulo: 'Entrega Mercedes GLC 300e',
-        descripcion: 'Transporte especial concesionario',
-        descripcionDetalle: 'Vehículo entregado con acta firmada.',
+        titulo: 'OR: 10410',
+        taller: '501',
+        descripcionDetalle:
+          'Entrega Mercedes GLC 300e. Vehículo entregado con acta firmada.',
         etiquetas: [{ id: 're9', texto: 'Híbrido', color: '#0d9488' }],
-        prioridad: 'baja',
         fechaCreacion: new Date('2026-10-18T14:00:00'),
         fechaArchivado: new Date('2026-10-20T10:00:00'),
         archivada: true,
@@ -859,525 +1022,11 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
   }
 
   private async seedGarantias() {
-    const count = await this.garantiaRepo.count();
-    if (count > 0) return;
-
-    this.logger.log('Seeding expedientes de garantías...');
-
-    const garantias: Partial<ExpedienteGarantiaEntity>[] = [
-      {
-        expediente: 'GAR-2026-0041',
-        matricula: '1234-KBC',
-        marcaModelo: 'Audi A3 Sportback',
-        cliente: 'Carlos Ruiz Gómez',
-        tipoAveria: 'Bomba de agua / Refrigeración',
-        estado: 'En Revisión',
-        costeEstimado: 485.5,
-        fechaApertura: '2026-10-18',
-        observaciones: 'Pérdida de líquido refrigerante en garantía oficial',
-      },
-      {
-        expediente: 'GAR-2026-0042',
-        matricula: '5678-LMN',
-        marcaModelo: 'BMW Serie 1 118d',
-        cliente: 'María Torres Vega',
-        tipoAveria: 'Válvula EGR / Fallo motor',
-        estado: 'Aprobada',
-        costeEstimado: 720.0,
-        fechaApertura: '2026-10-19',
-        observaciones: 'Aprobado por perito de la marca sin coste para cliente',
-      },
-      {
-        expediente: 'GAR-2026-0043',
-        matricula: '9012-PQR',
-        marcaModelo: 'Volkswagen Golf VIII',
-        cliente: 'David Navarro Sanz',
-        tipoAveria: 'Pantalla infoentretenimiento reinicios',
-        estado: 'Pendiente Piezas',
-        costeEstimado: 1250.0,
-        fechaApertura: '2026-10-20',
-        observaciones: 'Módulo MIB3 pedido a fábrica',
-      },
-      {
-        expediente: 'GAR-2026-0044',
-        matricula: '3456-JZX',
-        marcaModelo: 'Peugeot 3008 GT',
-        cliente: 'Empresa Renting Express S.L.',
-        tipoAveria: 'Compresor aire acondicionado',
-        estado: 'En Revisión',
-        costeEstimado: 640.2,
-        fechaApertura: '2026-10-21',
-        observaciones: 'Pendiente de diagnosis con manómetros',
-      },
-      {
-        expediente: 'GAR-2026-0045',
-        matricula: '7890-TRS',
-        marcaModelo: 'Toyota RAV4 Hybrid',
-        cliente: 'Ana Belén Morales',
-        tipoAveria: 'Sensor batería tracción HV',
-        estado: 'Aprobada',
-        costeEstimado: 310.0,
-        fechaApertura: '2026-10-21',
-        observaciones: 'Campaña técnica oficial incluida',
-      },
-      {
-        expediente: 'GAR-2026-0046',
-        matricula: '2468-VBN',
-        marcaModelo: 'Seat León 1.5 eTSI',
-        cliente: 'Lucas Romero Peña',
-        tipoAveria: 'Ruido pastillas / Discos delanteros',
-        estado: 'Rechazada',
-        costeEstimado: 210.0,
-        fechaApertura: '2026-10-22',
-        observaciones: 'Desgaste por uso normal, no cubierto por garantía',
-      },
-      {
-        expediente: 'GAR-2026-0047',
-        matricula: '1357-CDF',
-        marcaModelo: 'Ford Kuga PHEV',
-        cliente: 'Sonia Gutiérrez',
-        tipoAveria: 'Cargador embarcado OBC',
-        estado: 'En Revisión',
-        costeEstimado: 1850.0,
-        fechaApertura: '2026-10-22',
-        observaciones: 'Fallo al conectar toma tipo 2 Mennekes',
-      },
-      {
-        expediente: 'GAR-2026-0048',
-        matricula: '8910-KLP',
-        marcaModelo: 'Mercedes-Benz CLA 200',
-        cliente: 'Javier Domínguez',
-        tipoAveria: 'Cámara marcha atrás sin imagen',
-        estado: 'Completada',
-        costeEstimado: 380.0,
-        fechaApertura: '2026-10-15',
-        observaciones: 'Cableado sustituido y calibrada',
-      },
-      {
-        expediente: 'GAR-2026-0049',
-        matricula: '4567-XYZ',
-        marcaModelo: 'Hyundai Tucson 1.6 CRDi',
-        cliente: 'Inversiones Norte S.A.',
-        tipoAveria: 'Inyector AdBlue cristalizado',
-        estado: 'Pendiente Piezas',
-        costeEstimado: 530.0,
-        fechaApertura: '2026-10-23',
-        observaciones: 'Pieza en tránsito',
-      },
-      {
-        expediente: 'GAR-2026-0050',
-        matricula: '6789-QWE',
-        marcaModelo: 'Cupra León VZ',
-        cliente: 'Roberto Méndez',
-        tipoAveria: 'Amortiguador DCC derecho con fuga',
-        estado: 'Aprobada',
-        costeEstimado: 890.0,
-        fechaApertura: '2026-10-23',
-        observaciones: 'Sustitución en pareja autorizada por marca',
-      },
-    ];
-
-    await this.garantiaRepo.save(garantias);
-  }
-
-  /** Expedientes ya tratados que antes estaban escritos en el código del front. */
-  private async seedRegistroGarantias() {
-    const existe = await this.garantiaRepo.existsBy({
-      expediente: Like('REG-2026-%'),
-    });
-    if (existe) return;
-
-    this.logger.log('Seeding registro de garantías...');
-    const registros: Partial<ExpedienteGarantiaEntity>[] = [
-      {
-        expediente: 'REG-2026-0001',
-        fechaApertura: '2026-09-07',
-        fechaEntrega: '2026-09-14',
-        taller: '510',
-        matricula: '7390447',
-        refOE: '27180622',
-        numeroCaso: 'W',
-        refGW: 'W',
-        tipoAveria: 'El cliente comenta que el motor de los limpiaparabrisas Active Multi-Limpiaparabrisas no funciona correctamente',
-        fechaReparacion: '2026-09-14',
-        estado: 'Aprobada',
-        estadoProceso: 'PROCESADO',
-        faltasFotos: 'FALTAS FOTOS O VIDEOS DE LA REPARACIÓN (SIN)',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0002',
-        fechaApertura: '2026-09-08',
-        fechaEntrega: '2026-09-15',
-        taller: '501',
-        matricula: '7390447',
-        refOE: '27232022',
-        numeroCaso: 'W',
-        refGW: 'W',
-        tipoAveria: 'Algo del Temperamento no sé cuál es el motor que lleva el coche',
-        fechaReparacion: '2026-09-15',
-        estado: 'Aprobada',
-        estadoProceso: 'PROCESADO',
-        faltasFotos: 'FALTAS FOTOS O VIDEOS DE LA REPARACIÓN (SIN)',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0003',
-        fechaApertura: '2026-09-09',
-        fechaEntrega: '2026-09-16',
-        taller: 'B01',
-        matricula: '8260451',
-        refOE: '12300001',
-        numeroCaso: 'W',
-        refGW: 'W',
-        tipoAveria: 'Tinteo de agua que sale por debajo del motor cuando para a confiar',
-        fechaReparacion: '2026-09-16',
-        estado: 'Aprobada',
-        estadoProceso: 'PROCESADO',
-        faltasFotos: 'FALTAS FOTOS O VIDEOS DE LA REPARACIÓN (SIN)',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0004',
-        fechaApertura: '2026-09-09',
-        fechaEntrega: '2026-09-23',
-        taller: '510',
-        matricula: '3200061',
-        refOE: '12300001',
-        refGW: 'W',
-        tipoAveria: 'Cloma conectado alla por no sabe por confiar',
-        estado: 'En Revisión',
-        estadoProceso: 'PENDIENTE',
-        faltasFotos: 'FALTAS FOTOS O VIDEOS DE LA REPARACIÓN (SIN)',
-        motivo: 'FORMULA PLAN PARA HACER PLAN',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0005',
-        fechaApertura: '2026-09-09',
-        fechaEntrega: '2026-09-23',
-        taller: '501',
-        matricula: '8090581',
-        refOE: '23750761',
-        refGW: 'W',
-        tipoAveria: 'Vibración del motor de alta cuando hace clona',
-        estado: 'Aprobada',
-        estadoProceso: 'PROCESADO',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0006',
-        fechaApertura: '2026-09-09',
-        fechaEntrega: '2026-09-23',
-        taller: '510',
-        matricula: '8090581',
-        refOE: '23750762',
-        refGW: 'W',
-        tipoAveria: 'VENTANA NO SE ABRE DE SU ENTRADA CON BARRA DE MANO',
-        estado: 'Aprobada',
-        estadoProceso: 'PROCESADO',
-        motivo: 'LANZÓ Y HORAS DE LLAMADA',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0007',
-        fechaApertura: '2026-09-09',
-        fechaEntrega: '2026-09-23',
-        taller: 'B01',
-        matricula: '8090581',
-        refOE: '23750763',
-        refGW: 'W',
-        tipoAveria: 'El cliente dice que tiene una vibración al parar el coche',
-        estado: 'Rechazada',
-        estadoProceso: 'CERRADO',
-        faltasFotos: 'FALTAS FOTOS O VIDEOS DE LA REPARACIÓN (SIN)',
-        motivo: 'EL CÓDIGO DE DIAGNÓSTICOS: El código de diagnóstico seleccionado no fue suministrado por el comprador',
-        observaciones: 'Se retira había un plazo del formulario. Fue retiro hacia otras cosas',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0008',
-        fechaApertura: '2026-11-04',
-        fechaEntrega: '2026-11-11',
-        taller: '510',
-        matricula: '9921KLP',
-        refOE: '28990111',
-        numeroCaso: 'W',
-        refGW: 'W',
-        tipoAveria: 'Sustitución e inversor de tracción eléctrica',
-        fechaReparacion: '2026-11-11',
-        estado: 'Aprobada',
-        estadoProceso: 'PROCESADO',
-        observaciones: 'Campaña completada',
-        estadoEnvio: 'ENVIADO',
-      },
-      {
-        expediente: 'REG-2026-0009',
-        fechaApertura: '2026-11-08',
-        fechaEntrega: '2026-11-14',
-        taller: '501',
-        matricula: '4451MNB',
-        refOE: '29011244',
-        refGW: 'W',
-        tipoAveria: 'Calibración de cámara y sensor de frenada de emergencia',
-        estado: 'En Revisión',
-        estadoProceso: 'PENDIENTE',
-        faltasFotos: 'FALTAS FOTOS O VIDEOS DE LA REPARACIÓN (SIN)',
-        motivo: 'En espera de informe de taller',
-        observaciones: 'Revisión en curso',
-        estadoEnvio: 'ENVIADO',
-      },
-    ];
-    await this.garantiaRepo.save(registros);
-  }
-
-  /** Incidencias que antes estaban escritas en el código del front. */
-  private async seedIncidenciasGarantias() {
-    if (await this.incidenciaRepo.count()) return;
-
-    this.logger.log('Seeding incidencias de garantías...');
-    const incidencias: Partial<IncidenciaGarantiaEntity>[] = [
-      {
-        id: 'inc-2026-0001',
-        fecha: '2026-08-13',
-        taller: '510',
-        tipo: 'C',
-        or: '27177251',
-        incidencia: 'NO ESPECIFICA CAMPAÑA',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-02',
-        estadoCampana: 'RESUELTA',
-        estado: 'RESUELTA',
-        observaciones: 'MODC18',
-        tiempoDesdeNotificacion: 27,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0002',
-        fecha: '2026-08-17',
-        taller: '501',
-        tipo: 'C',
-        or: '27121921',
-        incidencia: 'NO ESTAN CARGADOS LOS MATERIALES',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-08-24',
-        estadoCampana: 'RESUELTA',
-        estado: 'RESUELTA',
-        tiempoDesdeNotificacion: 7,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0003',
-        fecha: '2026-08-21',
-        taller: '510',
-        tipo: 'C',
-        or: '26934343',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        estadoCampana: 'ANULADA - CERRADA',
-        estado: 'ANULADA - CERRADA',
-        observaciones: 'anulada- cerrada',
-        tiempoDesdeNotificacion: 0,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0004',
-        fecha: '2026-08-21',
-        taller: '510',
-        tipo: 'C',
-        or: '26934344',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-01',
-        estadoCampana: 'RESUELTA',
-        estado: 'RESUELTA',
-        tiempoDesdeNotificacion: 11,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0005',
-        fecha: '2026-08-21',
-        taller: '510',
-        tipo: 'C',
-        or: '26934345',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-01',
-        estadoCampana: 'RESUELTA',
-        estado: 'RESUELTA',
-        tiempoDesdeNotificacion: 11,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0006',
-        fecha: '2026-08-24',
-        taller: '510',
-        tipo: 'C',
-        or: '27079801',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-14',
-        estadoCampana: 'RESUELTA',
-        estado: 'RESUELTA',
-        observaciones: 'MENSUS??',
-        tiempoDesdeNotificacion: 21,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0007',
-        fecha: '2026-08-24',
-        taller: '510',
-        tipo: 'W',
-        or: '26936131',
-        incidencia: 'NO ESPECIFICA CAMPAÑA',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        estadoCampana: 'RESUELTA',
-        ultimoFichaje: '2026-08-19',
-        estado: 'RESUELTA',
-        observaciones: 'NO RESUELTA/ La esta mirando Mensus 01/10 (Caducada 19/08)',
-        tiempoDesdeNotificacion: 0,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0008',
-        fecha: '2026-08-31',
-        taller: '510',
-        tipo: 'C',
-        or: '27236092',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-10-01',
-        estadoCampana: 'RESUELTA',
-        ultimoFichaje: '2026-08-21',
-        estado: 'RESUELTA',
-        observaciones: 'NO RESUELTA',
-        tiempoDesdeNotificacion: 31,
-        incidenciaComunicada: true,
-        caducada: true,
-      },
-      {
-        id: 'inc-2026-0009',
-        fecha: '2026-08-31',
-        taller: '501',
-        tipo: 'C',
-        or: '27247491',
-        incidencia: 'NO ESTAN CARGADOS LOS MATERIALES',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-04',
-        estadoCampana: 'RESUELTA',
-        estado: 'RESUELTA',
-        tiempoDesdeNotificacion: 4,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0010',
-        fecha: '2026-09-08',
-        taller: '501',
-        tipo: 'C',
-        or: '27289110',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-15',
-        estadoCampana: 'RESUELTA',
-        ultimoFichaje: '2026-09-09',
-        estado: 'RESUELTA',
-        observaciones: 'Fichajes comprobados por jefe de taller',
-        tiempoDesdeNotificacion: 7,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0011',
-        fecha: '2026-09-18',
-        taller: 'B01',
-        tipo: 'W',
-        or: '27310502',
-        incidencia: 'NO ESTAN CARGADOS LOS MATERIALES',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-09-25',
-        estadoCampana: 'RESUELTA',
-        estadoGarantiaMecanica: 'CONCILIADA',
-        estado: 'RESUELTA',
-        observaciones: 'Albarán cargado en DMS',
-        tiempoDesdeNotificacion: 7,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0012',
-        fecha: '2026-10-05',
-        taller: '510',
-        tipo: 'C',
-        or: '27394820',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        estadoCampana: 'PENDIENTE',
-        ultimoFichaje: '2026-10-02',
-        estado: 'PENDIENTE',
-        observaciones: 'Reclamado al asesor técnico',
-        tiempoDesdeNotificacion: 19,
-        incidenciaComunicada: true,
-        caducada: true,
-      },
-      {
-        id: 'inc-2026-0013',
-        fecha: '2026-10-20',
-        taller: '501',
-        tipo: 'W',
-        or: '27441905',
-        incidencia: 'NO ESPECIFICA CAMPAÑA',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-10-28',
-        estadoCampana: 'RESUELTA',
-        estadoGarantiaMecanica: 'APROBADA',
-        ultimoFichaje: '2026-10-22',
-        estado: 'RESUELTA',
-        observaciones: 'Campaña técnica 23K4 especificada',
-        tiempoDesdeNotificacion: 8,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-      {
-        id: 'inc-2026-0014',
-        fecha: '2026-11-06',
-        taller: 'B01',
-        tipo: 'C',
-        or: '27501982',
-        incidencia: 'OPERADOR NO FICHADO',
-        comunicacion: 'SE ENVIO MAIL',
-        list: true,
-        fechaResolucion: '2026-11-10',
-        estadoCampana: 'RESUELTA',
-        ultimoFichaje: '2026-11-07',
-        estado: 'RESUELTA',
-        observaciones: 'Horas y operario corregidos',
-        tiempoDesdeNotificacion: 4,
-        incidenciaComunicada: true,
-        caducada: false,
-      },
-    ];
-    await this.incidenciaRepo.save(incidencias);
+    if (await this.garantiaRepo.count()) return;
+    this.logger.log('Seeding garantías...');
+    await this.garantiaRepo.save(expedientesEjemplo());
+    await this.incidenciaRepo.save(incidenciasEjemplo());
+    await this.garantiaRepo.manager.save(PwaGarantiaEntity, pwaEjemplo());
   }
 
   /**
@@ -1400,7 +1049,6 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
           id: `it-${t.id}`,
           tarjetaId: t.id,
           tarjetaTitulo: t.titulo,
-          tarjetaDescripcion: t.descripcion ?? '',
           tableroId,
           tableroNombre: tablero?.nombre ?? t.origenTableroNombre ?? '',
           tableroTipo:

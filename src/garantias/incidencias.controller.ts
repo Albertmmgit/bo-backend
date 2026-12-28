@@ -13,7 +13,11 @@ import { Acceso } from '../auth/decorators/acceso.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CrearComentarioDto } from '../comentarios/dto/crear-comentario.dto';
 import { UsuarioEntity } from '../database/entities';
-import { ActualizarIncidenciaDto, CrearIncidenciaDto } from './dto/incidencias.dto';
+import {
+  ActualizarIncidenciaDto,
+  CrearIncidenciaDto,
+  ImportarIncidenciasDto,
+} from './dto/incidencias.dto';
 import { IncidenciasService } from './incidencias.service';
 
 @Controller('incidencias-garantia')
@@ -29,6 +33,11 @@ export class IncidenciasController {
   @Post()
   crear(@Body() dto: CrearIncidenciaDto) {
     return this.incidenciasService.crear(dto);
+  }
+
+  @Post('importar')
+  importar(@Body() { items }: ImportarIncidenciasDto) {
+    return this.incidenciasService.importar(items);
   }
 
   @Patch(':id')
