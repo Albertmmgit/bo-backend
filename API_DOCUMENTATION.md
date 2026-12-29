@@ -625,7 +625,7 @@ Con `MODO_PRUEBAS=true` y la base vacía se crean los datos de ejemplo y estos u
 
 | Correo | Rol |
 | :--- | :--- |
-| `alberto@concesionario.com` | Administrador general |
+| `backoffice@prueba.com` | Administrador general |
 | `marta.vidal@renting.com` | Administrador de sección · Rentings |
 | `laura.gomez@renting.com` | Usuario de Rentings · Taller 1 |
 | `pablo.serra@renting.com` | Usuario de Rentings · Taller 2 |

@@ -99,7 +99,7 @@ export class DatabaseSeederService implements OnApplicationBootstrap {
       {
         id: 'usr-1',
         nombre: 'Alberto Martínez',
-        email: 'alberto@concesionario.com',
+        email: 'backoffice@prueba.com',
         password: hashed,
         rol: 'Administrador general',
         estado: 'Activo',
